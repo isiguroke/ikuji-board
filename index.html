@@ -34,7 +34,8 @@ html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font
 
 header { display:flex; align-items:baseline; justify-content:space-between; gap:1em; font-size:clamp(14px, min(2vw, 3.2vh), 36px); color:var(--ink-2) }
 .clock { font-family:var(--f-num); font-weight:800; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.02em }
-.date { white-space:nowrap; display:flex; align-items:center; gap:.6em }
+.date { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.15em .6em; min-width:0 }
+.date > span { white-space:nowrap }
 .chip { font-size:.72em; font-weight:700; color:var(--bg); background:var(--warn); border-radius:.3em; padding:.05em .5em }
 
 .cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:var(--pad); min-height:0 }
@@ -50,9 +51,6 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .txt { display:contents }
 .title { grid-area:title; display:flex; align-items:center; gap:.4em; font-size:calc(var(--u) * 1.3); font-weight:700; line-height:1.2; color:var(--ink-2); white-space:nowrap; max-width:100% }
 .title svg { width:1em; height:1em; flex:none; fill:none; stroke:var(--c); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-.title .ic { display:inline-flex }
-.title .kinds { display:inline-flex; gap:.15em; margin-left:.15em }
-.title .kinds svg { width:.95em; height:.95em; fill:var(--c); stroke:none }
 .disc { grid-area:disc; display:block; width:var(--d); height:var(--d); margin:calc(var(--u) * .55) 0 calc(var(--u) * .35) }
 .big { grid-area:big; font-family:var(--f-num); font-weight:800; font-size:min(calc(var(--u) * 3.6), 20cqw); line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums; letter-spacing:-.02em; max-width:100% }
 .big .unit { font-family:var(--f-jp); font-weight:700; font-size:.38em; letter-spacing:0; margin-left:.08em; color:var(--ink-2) }
@@ -136,14 +134,14 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
 <div class="screen" id="screen">
   <header>
     <div class="clock" id="clock">--:--</div>
-    <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span></div>
+    <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
 
   <main class="cards">
     <section class="card" id="c-feed"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><span class="ic"></span><span class="t">授乳</span></div>
+        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8"/></svg><span class="t">授乳</span></div>
         <div class="big">—</div>
         <div class="sub"></div>
       </div>
@@ -151,7 +149,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <section class="card" id="c-sleep"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><span class="ic"></span><span class="t">睡眠</span></div>
+        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span class="t">睡眠</span></div>
         <div class="big">—</div>
         <div class="sub"></div>
       </div>
@@ -159,7 +157,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <section class="card" id="c-diaper"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><span class="ic"></span><span class="t">おむつ</span><span class="kinds"></span></div>
+        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.5 12 2.5 12 2.5z"/></svg><span class="t">おむつ</span></div>
         <div class="big">—</div>
         <div class="sub"></div>
       </div>
@@ -177,6 +175,9 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <p>ぴよログアプリの「設定 → データフィード」で作ったURLを貼り付けてください。URLはこの端末のブラウザにだけ保存されます。</p>
     <label for="feed-url">データフィードURL
       <input type="text" id="feed-url" inputmode="url" spellcheck="false" placeholder="https://feed.piyolog.com/v1/feed/24h/…">
+    </label>
+    <label for="birthday">誕生日（日付の横に「生後○日目」を出します。空欄なら出しません）
+      <input type="date" id="birthday">
     </label>
     <div class="msg" id="settings-msg"></div>
     <div class="row">
@@ -200,20 +201,22 @@ var FEED_TYPES = ['BreastFeeding','Formula','ExpressedBreastMilk'];
 // 記録が少なくて「いつもの間隔」が出せないときに使う値
 var DEFAULT = { feed:3 * HOUR, sleep:1.5 * HOUR, awake:1.5 * HOUR, diaper:3 * HOUR };
 
-var ICON = {
-  feed:'<svg viewBox="0 0 24 24"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8"/></svg>',
-  moon:'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
-  sun:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
-  diaper:'<svg viewBox="0 0 24 24"><path d="M3 6h18v3a9 9 0 0 1-6 8.5V20H9v-2.5A9 9 0 0 1 3 9z"/></svg>',
-  pee:'<svg viewBox="0 0 24 24"><path d="M12 2.5s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.5 12 2.5 12 2.5z"/></svg>',
-  poo:'<svg viewBox="0 0 24 24"><path d="M6 21h12a3.5 3.5 0 0 0 1-6.8A3.5 3.5 0 0 0 15.5 9 3.2 3.2 0 0 0 12.4 4c.4 1.7-1 2.9-2.8 2.9A3.4 3.4 0 0 0 7.5 13 3.5 3.5 0 0 0 6 21z"/></svg>'
-};
-
+var BKEY = 'ikuji-board-birthday';
+function lsGet(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
+function lsSet(k, v){ try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e){} }
 var store = {
-  get: function(){ try { return localStorage.getItem(KEY) || ''; } catch(e){ return ''; } },
-  set: function(v){ try { localStorage.setItem(KEY, v); } catch(e){} },
-  del: function(){ try { localStorage.removeItem(KEY); } catch(e){} }
+  get: function(){ return lsGet(KEY); },
+  set: function(v){ lsSet(KEY, v); },
+  del: function(){ lsSet(KEY, ''); }
 };
+// 生後○日目: 生まれた日を1日目として数える。誕生日が未設定・未来なら 0
+function ageDays(s, d){
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return 0;
+  var birth = new Date(+m[1], +m[2] - 1, +m[3]), today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  var n = Math.round((today - birth) / 86400000) + 1;
+  return n >= 1 ? n : 0;
+}
 
 /* ---------- 表示用 ---------- */
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
@@ -302,12 +305,9 @@ Array.prototype.forEach.call(document.querySelectorAll('.disc .ticks'), function
 function setCard(id, o){
   var el = $('#c-' + id);
   el.querySelector('.t').textContent = o.title;
-  el.querySelector('.ic').innerHTML = o.icon;
   el.querySelector('.big').innerHTML = o.big || '—';
   el.querySelector('.sub').textContent = o.sub || '';
   el.querySelector('.wedge').setAttribute('d', wedgePath(o.f || 0));
-  var kinds = el.querySelector('.kinds');
-  if (kinds) kinds.innerHTML = o.kinds || '';
   el.classList.toggle('empty', !o.big);
   el.classList.toggle('warn', o.state === 'warn');
   el.classList.toggle('over', o.state === 'over');
@@ -321,6 +321,9 @@ function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
   $('#clock').textContent = h + ':' + pad2(d.getMinutes());
   $('#date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
+  var age = ageDays(lsGet(BKEY), d);
+  $('#age').textContent = age ? '生後' + age + '日目' : '';
+  $('#age').hidden = !age;
   document.body.classList.toggle('night', h >= 22 || h < 6);
   $('#demo-chip').hidden = !isDemo;
 
@@ -335,26 +338,19 @@ function render(){
   var v = data ? derive(data, now) : { feed:null, sleep:null, diaper:null };
   var none = data ? '24時間以内の記録なし' : '';
 
-  if (v.feed){
-    var due = v.feed.t + v.feed.interval, left = due - now;
-    setCard('feed', { title:'授乳', icon:ICON.feed, big:durHTML(now - v.feed.t, '前'), f:remain(v.feed.t, v.feed.interval, now),
+  // 3枚とも同じ決まり: 数字は「○時間○分前」、円は目安までの残り、目安の20分前から黄色、過ぎたら赤
+  function timer(id, title, t, interval, nextWord){
+    var due = t + interval, left = due - now;
+    setCard(id, { title:title, big:durHTML(now - t, '前'), f:remain(t, interval, now),
       state: left < 0 ? 'over' : left <= 20 * MIN ? 'warn' : '',
-      sub: left < 0 ? hm(due) + ' を過ぎた' : left <= 20 * MIN ? 'もうすぐ ' + hm(due) : '次 ' + hm(due) + ' ごろ' });
-  } else setCard('feed', { title:'授乳', icon:ICON.feed, sub:none });
-
-  if (v.sleep){
-    var sdue = v.sleep.t + v.sleep.interval, past = now > sdue;
-    setCard('sleep', v.sleep.asleep
-      ? { title:'ねんね中', icon:ICON.moon, big:durHTML(now - v.sleep.t, ''), f:remain(v.sleep.t, v.sleep.interval, now), sub: past ? 'いつもより長め' : '起きる ' + hm(sdue) + ' ごろ' }
-      : { title:'おきてる', icon:ICON.sun, big:durHTML(now - v.sleep.t, ''), f:remain(v.sleep.t, v.sleep.interval, now), sub: past ? 'いつもより長め' : 'ねんね ' + hm(sdue) + ' ごろ' });
-  } else setCard('sleep', { title:'睡眠', icon:ICON.moon, sub:none });
-
-  if (v.diaper){
-    var ddue = v.diaper.t + v.diaper.interval;
-    setCard('diaper', { title:'おむつ', icon:ICON.diaper, big:durHTML(now - v.diaper.t, '前'), f:remain(v.diaper.t, v.diaper.interval, now),
-      kinds:(v.diaper.pee ? ICON.pee : '') + (v.diaper.poo ? ICON.poo : ''),
-      sub: now > ddue ? 'いつもより長め' : '次 ' + hm(ddue) + ' ごろ' });
-  } else setCard('diaper', { title:'おむつ', icon:ICON.diaper, sub:none });
+      sub: left < 0 ? hm(due) + ' を過ぎた' : nextWord + ' ' + hm(due) + ' ごろ' });
+  }
+  if (v.feed) timer('feed', '授乳', v.feed.t, v.feed.interval, '次');
+  else setCard('feed', { title:'授乳', sub:none });
+  if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね' : 'おきた', v.sleep.t, v.sleep.interval, v.sleep.asleep ? '起きる' : 'ねんね');
+  else setCard('sleep', { title:'睡眠', sub:none });
+  if (v.diaper) timer('diaper', 'おむつ', v.diaper.t, v.diaper.interval, '次');
+  else setCard('diaper', { title:'おむつ', sub:none });
 }
 
 /* ---------- 取得（2分ごと。失敗したら間隔をのばす） ---------- */
@@ -425,6 +421,7 @@ document.addEventListener('keydown', function(e){
 
 function openSettings(){
   $('#feed-url').value = store.get();
+  $('#birthday').value = lsGet(BKEY);
   $('#settings-msg').textContent = '';
   $('#settings').hidden = false;
   gear.classList.remove('show');
@@ -435,7 +432,10 @@ gear.addEventListener('click', openSettings);
 $('#close-btn').addEventListener('click', closeSettings);
 $('#settings-form').addEventListener('submit', function(e){
   e.preventDefault();
+  lsSet(BKEY, $('#birthday').value);
   var v = $('#feed-url').value.trim();
+  // デモ表示中にURLを空のまま保存したとき、またはURLが変わっていないときは、誕生日だけ反映して閉じる
+  if ((!v && isDemo) || (v === store.get() && !isDemo && data)){ closeSettings(); render(); return; }
   if (!FEED_RE.test(v)){ $('#settings-msg').textContent = 'https://feed.piyolog.com/v1/feed/ で始まるURLを貼り付けてください'; return; }
   store.set(v); isDemo = false; data = null; failures = 0; closeSettings(); poll();
 });
