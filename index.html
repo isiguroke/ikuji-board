@@ -141,7 +141,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <section class="card" id="c-feed"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8"/></svg><span class="t">授乳</span></div>
+        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8"/></svg><span class="t">ミルク</span></div>
         <div class="big">—</div>
         <div class="sub"></div>
       </div>
@@ -345,8 +345,8 @@ function render(){
       state: left < 0 ? 'over' : left <= 20 * MIN ? 'warn' : '',
       sub: left < 0 ? hm(due) + ' を過ぎた' : nextWord + ' ' + hm(due) + ' ごろ' });
   }
-  if (v.feed) timer('feed', '授乳', v.feed.t, v.feed.interval, '次');
-  else setCard('feed', { title:'授乳', sub:none });
+  if (v.feed) timer('feed', 'ミルク', v.feed.t, v.feed.interval, '次');
+  else setCard('feed', { title:'ミルク', sub:none });
   if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね' : 'おきた', v.sleep.t, v.sleep.interval, v.sleep.asleep ? '起きる' : 'ねんね');
   else setCard('sleep', { title:'睡眠', sub:none });
   if (v.diaper) timer('diaper', 'おむつ', v.diaper.t, v.diaper.interval, '次');
