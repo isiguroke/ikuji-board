@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#121211">
 <title>育児ボード</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,600..800&family=Manrope:wght@700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
 <style>
 /* 1画面固定。上に小さめの時計、まんなかに「ミルク・睡眠・おむつ」の3枚、その下に今日・明日の予定（Cloudflare 版でカレンダーを設定したときだけ）。
    各カードの円は、前回からタイマーを「いつもの間隔」でかけたもの。色の面積が残り時間で、なくなったら「いつもならそろそろ」。
@@ -27,13 +27,14 @@
 * { box-sizing:border-box }
 html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--f-jp); overflow:hidden; -webkit-text-size-adjust:100% }
 
-.screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; row-gap:calc(var(--pad) * .5);
+.screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; grid-auto-rows:auto; /* 4行目（知らせ）は出ているときだけ */ row-gap:calc(var(--pad) * .5);
   padding:calc(var(--pad) * .7 + env(safe-area-inset-top,0px)) calc(var(--pad) + env(safe-area-inset-right,0px)) calc(var(--pad) * .6 + env(safe-area-inset-bottom,0px)) calc(var(--pad) + env(safe-area-inset-left,0px));
   transition:transform 1s ease }
 .night .screen { filter:brightness(.7) }
 
 header { display:flex; align-items:baseline; justify-content:space-between; gap:1em; font-size:clamp(14px, min(2vw, 3.2vh), 36px); color:var(--ink-2) }
-.clock { font-family:var(--f-num); font-weight:800; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.02em }
+.clock { font-family:"Manrope",var(--f-num); font-weight:700; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:proportional-nums; letter-spacing:-.01em }
+.clock .colon { margin:0 -.03em; position:relative; top:-.05em } /* Manrope のコロンは左右が広く低めなので、詰めて数字の中央に上げる */
 .date { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.15em .6em; min-width:0 }
 .date > span { white-space:nowrap }
 .chip { font-size:.72em; font-weight:700; color:var(--bg); background:var(--warn); border-radius:.3em; padding:.05em .5em }
@@ -84,7 +85,7 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .card.over .big, .card.over .big .unit, .card.over .sub { color:var(--over) }
 
 /* 予定: 今日・明日のこれからの予定を最大3件。明日の予定にだけ「明日」を付ける */
-.agenda { display:flex; align-items:center; gap:.7em; min-width:0; border-top:1px solid var(--line); padding-top:calc(var(--pad) * .35); font-size:clamp(14px, min(1.9vw, 3.1vh), 34px) }
+.agenda { display:flex; align-items:center; gap:.7em; min-width:0; border-top:1px solid var(--line); padding-top:calc(var(--pad) * .6 - .2em); /* 区切り線〜文字と、文字〜画面の下を同じにする */ font-size:clamp(14px, min(1.9vw, 3.1vh), 34px) }
 .agenda[hidden] { display:none }
 .cal-ico { width:1em; height:1em; flex:none; position:relative; top:.09em; /* 和文の字面の中心に合わせる */ fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .ev-list { list-style:none; margin:0; padding:0; display:flex; gap:.4em 1.8em; min-width:0; flex:1 }
@@ -395,7 +396,7 @@ function renderAgenda(now){
 
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
-  $('#clock').textContent = h + ':' + pad2(d.getMinutes());
+  $('#clock').innerHTML = h + '<span class="colon">:</span>' + pad2(d.getMinutes());
   $('#date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
   var age = ageDays(birthday(), d);
   $('#age').textContent = age ? '生後' + age + '日目' : '';
@@ -410,6 +411,7 @@ function render(){
   else if (!data){ n.classList.add('quiet'); n.textContent = '読み込み中…'; }
   else if (lastErr || now - lastOk > 10 * MIN){ n.textContent = hm(lastOk) + ' から更新できていません' + (lastErr ? '（' + lastErr + '）' : ''); }
   else n.hidden = true;
+  n.parentNode.hidden = n.hidden; // 知らせがないときは行ごと消して、下に余白を残さない
 
   var v = data ? derive(data, now) : { feed:null, sleep:null, diaper:null };
   var none = data ? '24時間以内の記録なし' : '';
