@@ -1,0 +1,441 @@
+// Cloudflare Pages Function: GET /api/data
+// ぴよログのデータフィードと Google カレンダー（iCal 形式の非公開アドレス）を代わりに取りに行き、まとめて返す。
+// フィードURL・カレンダーURLは Cloudflare の環境変数（シークレット）にだけ置き、ブラウザには渡さない。
+//
+// 環境変数
+//   PIYOLOG_FEED_URL    ぴよログのデータフィードURL（必須）
+//   CALENDAR_ICS_URL    Google カレンダーの「iCal 形式の非公開アドレス」。複数なら改行かスペースで区切る（任意）
+//   BIRTHDAY            誕生日 YYYY-MM-DD（任意。生後○日目の表示に使う）
+//   ACCESS_TEAM_DOMAIN  Cloudflare Access のチームドメイン 例: example.cloudflareaccess.com（必須）
+//   ACCESS_AUD          Access アプリケーションの AUD タグ（必須）
+//   TIME_ZONE           予定の日付の区切りに使うタイムゾーン（任意。既定 Asia/Tokyo）
+//
+// Cloudflare Access のログインを通ったリクエストかどうかを、ここでも署名付きトークンで確かめる。
+// Access の設定が漏れていても、ログインしていない人にデータを返さないため。
+
+const PIYOLOG_RE = /^https:\/\/feed\.piyolog\.com\/v1\/feed\/(24h|3d|7d|28d)\/[^\/\s?#]+\/[^\/\s?#]+\/?$/;
+const PIYOLOG_TTL = 60 * 1000;       // ぴよログは1分に1回まで（フィードの利用ルール）
+const CALENDAR_TTL = 5 * 60 * 1000;  // カレンダーは5分に1回
+const MAX_EVENTS = 20;
+const DAY = 86400000;
+
+// 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
+const memo = { piyolog: null, calendar: null, certs: null };
+
+export async function onRequestGet({ request, env }) {
+  const auth = await verifyAccess(request, env);
+  if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
+
+  const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
+  const [piyolog, calendar] = await Promise.all([getPiyolog(env), getCalendar(env, tz)]);
+  const birthday = /^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null;
+  return json({ piyolog, calendar, birthday, generated_at: new Date().toISOString() }, 200);
+}
+
+function json(body, status) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store, private',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+/* ---------- ぴよログ ---------- */
+async function getPiyolog(env) {
+  const url = (env.PIYOLOG_FEED_URL || '').trim();
+  if (!url) return { error: { code: 'not_configured' } };
+  if (!PIYOLOG_RE.test(url)) return { error: { code: 'bad_feed_url' } };
+  const hit = memo.piyolog;
+  if (hit && Date.now() - hit.at < PIYOLOG_TTL) return hit.value;
+  let value;
+  try {
+    const res = await fetch(url, { headers: { accept: 'application/json' } });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body && Array.isArray(body.records)) value = body;
+    else value = { error: { code: (body && body.error && body.error.code) || 'http_' + res.status } };
+  } catch (e) {
+    value = { error: { code: 'fetch_failed' } };
+  }
+  // 失敗も短く覚えておき、ぴよログに連続で問い合わせない
+  memo.piyolog = { at: Date.now(), value };
+  return value;
+}
+
+/* ---------- カレンダー ---------- */
+async function getCalendar(env, tz) {
+  const urls = (env.CALENDAR_ICS_URL || '').split(/[\s,]+/).filter(Boolean);
+  if (!urls.length) return null; // 未設定なら画面に予定の欄を出さない
+  const hit = memo.calendar;
+  if (hit && Date.now() - hit.at < CALENDAR_TTL) return hit.value;
+  const now = Date.now();
+  // 今日の0時から、あさっての0時まで
+  const today = startOfDay(now, tz);
+  const from = today, to = addDaysMs(today, 2, tz);
+  let events = [], failed = 0;
+  await Promise.all(urls.map(async (u) => {
+    try {
+      if (!/^https:\/\//.test(u)) throw new Error('bad url');
+      const res = await fetch(u, { headers: { accept: 'text/calendar' } });
+      if (!res.ok) throw new Error('http ' + res.status);
+      const text = await res.text();
+      if (text.indexOf('BEGIN:VCALENDAR') < 0) throw new Error('not ics');
+      events = events.concat(eventsBetween(text, from, to, tz));
+    } catch (e) {
+      failed++;
+    }
+  }));
+  events.sort((a, b) => a.start - b.start || (b.allDay ? 1 : 0) - (a.allDay ? 1 : 0));
+  const value = failed === urls.length
+    ? { error: { code: 'fetch_failed' } }
+    : { from, to, events: events.slice(0, MAX_EVENTS), partial: failed > 0 };
+  memo.calendar = { at: Date.now(), value };
+  return value;
+}
+
+/* ---------- iCalendar の読み取り（Google カレンダーの出力に必要な範囲） ---------- */
+export function eventsBetween(text, from, to, tz) {
+  // parseVevents はタイムゾーンに依存しない部分だけを読み、finalize でミリ秒の時刻にする
+  const vevents = finalize(parseVevents(text), tz);
+  // 繰り返し予定のうち、1回だけ変更・削除された回（RECURRENCE-ID）
+  const overridden = new Map();
+  for (const ev of vevents) {
+    if (ev.recurrenceId == null) continue;
+    if (!overridden.has(ev.uid)) overridden.set(ev.uid, new Set());
+    overridden.get(ev.uid).add(ev.recurrenceId);
+  }
+  const out = [];
+  for (const ev of vevents) {
+    if (ev.start == null) continue;
+    const cancelled = ev.status === 'CANCELLED';
+    if (ev.rrule && ev.recurrenceId == null) {
+      const skip = new Set(ev.exdates);
+      const ov = overridden.get(ev.uid);
+      if (ov) for (const t of ov) skip.add(t);
+      if (cancelled) continue;
+      for (const s of expand(ev, from, to, tz)) {
+        if (skip.has(s)) continue;
+        out.push(toItem(ev, s, s + ev.duration));
+      }
+    } else if (!cancelled) {
+      const s = ev.start, e = s + ev.duration;
+      if (s < to && Math.max(e, s + 1) > from) out.push(toItem(ev, s, e));
+    }
+  }
+  return out;
+}
+
+function toItem(ev, s, e) {
+  return { start: s, end: e, allDay: ev.allDay, title: ev.title || '（タイトルなし）' };
+}
+
+function unfold(text) {
+  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+}
+
+function parseLine(line) {
+  // NAME;PARAM=VAL;PARAM="a:b":VALUE  — 引用符の中の : ; は区切りとみなさない
+  let q = false, i = 0, colon = -1;
+  for (; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') q = !q;
+    else if (ch === ':' && !q) { colon = i; break; }
+  }
+  if (colon < 0) return null;
+  const head = line.slice(0, colon), value = line.slice(colon + 1);
+  const parts = [];
+  let cur = ''; q = false;
+  for (const ch of head) {
+    if (ch === '"') q = !q;
+    if (ch === ';' && !q) { parts.push(cur); cur = ''; } else cur += ch;
+  }
+  parts.push(cur);
+  const params = {};
+  for (const p of parts.slice(1)) {
+    const k = p.indexOf('=');
+    if (k > 0) params[p.slice(0, k).toUpperCase()] = p.slice(k + 1).replace(/^"|"$/g, '');
+  }
+  return { name: parts[0].toUpperCase(), params, value };
+}
+
+function unescapeText(s) {
+  return s.replace(/\\([\\;,nN])/g, (m, c) => (c === 'n' || c === 'N' ? ' ' : c)).trim();
+}
+
+function parseVevents(text) {
+  const lines = unfold(text);
+  const list = [];
+  let cur = null, depth = 0;
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') { cur = { exdates: [] }; depth = 0; continue; }
+    if (!cur) continue;
+    if (line === 'END:VEVENT') { list.push(cur); cur = null; continue; }
+    if (line.startsWith('BEGIN:')) { depth++; continue; } // VALARM などは読み飛ばす
+    if (line.startsWith('END:')) { depth--; continue; }
+    if (depth > 0) continue;
+    const p = parseLine(line);
+    if (!p) continue;
+    switch (p.name) {
+      case 'UID': cur.uid = p.value; break;
+      case 'SUMMARY': cur.title = unescapeText(p.value).slice(0, 120); break;
+      case 'STATUS': cur.status = p.value.toUpperCase(); break;
+      case 'DTSTART': cur.dtstart = parseDate(p.value, p.params); break;
+      case 'DTEND': cur.dtend = parseDate(p.value, p.params); break;
+      case 'DURATION': cur.durationText = p.value; break;
+      case 'RRULE': cur.rrule = parseRrule(p.value); break;
+      case 'EXDATE': for (const v of p.value.split(',')) { const d = parseDate(v, p.params); if (d) cur.exdates.push(d); } break;
+      case 'RECURRENCE-ID': cur.recurrenceIdRaw = parseDate(p.value, p.params); break;
+    }
+  }
+  return list;
+}
+
+function parseDate(value, params) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value.trim());
+  if (!m) return null;
+  const allDay = !m[4] || (params && params.VALUE === 'DATE');
+  return {
+    allDay,
+    c: { y: +m[1], mo: +m[2] - 1, d: +m[3], h: allDay ? 0 : +m[4], mi: allDay ? 0 : +m[5], s: allDay ? 0 : +(m[6] || 0) },
+    utc: !!m[7],
+    tz: params && params.TZID ? params.TZID : null,
+  };
+}
+
+function parseRrule(v) {
+  const r = {};
+  for (const kv of v.split(';')) {
+    const [k, val] = kv.split('=');
+    if (k && val != null) r[k.toUpperCase()] = val;
+  }
+  return {
+    freq: (r.FREQ || '').toUpperCase(),
+    interval: Math.max(1, parseInt(r.INTERVAL || '1', 10) || 1),
+    count: r.COUNT ? parseInt(r.COUNT, 10) : null,
+    untilRaw: r.UNTIL ? parseDate(r.UNTIL, null) : null,
+    byday: r.BYDAY ? r.BYDAY.split(',').map(parseByday).filter(Boolean) : null,
+    bymonthday: r.BYMONTHDAY ? r.BYMONTHDAY.split(',').map((x) => parseInt(x, 10)).filter((x) => x) : null,
+    bymonth: r.BYMONTH ? r.BYMONTH.split(',').map((x) => parseInt(x, 10) - 1).filter((x) => x >= 0 && x < 12) : null,
+  };
+}
+
+const WEEKDAYS = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+function parseByday(s) {
+  const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(s.trim().toUpperCase());
+  return m ? { n: m[1] ? parseInt(m[1], 10) : 0, wd: WEEKDAYS[m[2]] } : null;
+}
+
+/* ---------- 時刻の変換 ---------- */
+const fmtCache = new Map();
+export function validTz(tz) {
+  if (!tz) return false;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch (e) { return false; }
+}
+function wallClock(ms, tz) {
+  let f = fmtCache.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    fmtCache.set(tz, f);
+  }
+  const p = {};
+  for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
+}
+function offset(ms, tz) { return wallClock(ms, tz) - ms; }
+// その土地の壁時計の時刻 → UTC のミリ秒
+function zoned(c, tz) {
+  const guess = Date.UTC(c.y, c.mo, c.d, c.h, c.mi, c.s);
+  const o1 = offset(guess, tz);
+  const u = guess - o1;
+  const o2 = offset(u, tz);
+  return o1 === o2 ? u : guess - o2;
+}
+function compsOf(ms, tz) {
+  const d = new Date(wallClock(ms, tz));
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate(), h: 0, mi: 0, s: 0 };
+}
+function startOfDay(ms, tz) { return zoned(compsOf(ms, tz), tz); }
+function addDaysMs(dayStartMs, n, tz) {
+  const c = compsOf(dayStartMs + 12 * 3600000, tz);
+  return zoned(addDays(c, n), tz);
+}
+function addDays(c, n) {
+  const d = new Date(Date.UTC(c.y, c.mo, c.d + n));
+  return { ...c, y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate() };
+}
+// 予定の時刻（終日・UTC・タイムゾーン付き・タイムゾーンなし）をミリ秒に
+function makeToMs(dv, tz) {
+  if (dv.allDay) return (c) => zoned({ ...c, h: 0, mi: 0, s: 0 }, tz);
+  if (dv.utc) return (c) => Date.UTC(c.y, c.mo, c.d, c.h, c.mi, c.s);
+  const z = validTz(dv.tz) ? dv.tz : tz;
+  return (c) => zoned(c, z);
+}
+function dvToMs(dv, tz) { return dv ? makeToMs(dv, tz)(dv.c) : null; }
+
+function parseDuration(s) {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec((s || '').trim());
+  if (!m) return null;
+  const v = ((+m[2] || 0) * 7 + (+m[3] || 0)) * DAY + (+m[4] || 0) * 3600000 + (+m[5] || 0) * 60000 + (+m[6] || 0) * 1000;
+  return m[1] === '-' ? -v : v;
+}
+
+// parseVevents の結果に、ミリ秒の時刻を付ける
+function finalize(list, tz) {
+  for (const ev of list) {
+    if (!ev.dtstart) { ev.start = null; continue; }
+    ev.allDay = ev.dtstart.allDay;
+    ev.toMs = makeToMs(ev.dtstart, tz);
+    ev.start = ev.toMs(ev.dtstart.c);
+    let end = ev.dtend ? dvToMs(ev.dtend, tz) : null;
+    if (end == null && ev.durationText) { const d = parseDuration(ev.durationText); if (d != null) end = ev.start + d; }
+    if (end == null) end = ev.allDay ? ev.start + DAY : ev.start;
+    ev.duration = Math.max(0, end - ev.start);
+    ev.exdates = ev.exdates.map((d) => dvToMs(d, tz));
+    ev.recurrenceId = ev.recurrenceIdRaw ? dvToMs(ev.recurrenceIdRaw, tz) : null;
+    if (ev.rrule) ev.rrule.until = ev.rrule.untilRaw ? dvToMs(ev.rrule.untilRaw, tz) : null;
+  }
+  return list;
+}
+
+/* ---------- 繰り返しの展開 ---------- */
+// from〜to に重なる回の開始時刻（ミリ秒）を返す
+function expand(ev, from, to, tz) {
+  const r = ev.rrule, base = ev.dtstart.c, out = [];
+  if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(r.freq)) {
+    // 対応していない繰り返し（毎時など）は、最初の回だけ扱う
+    if (ev.start < to && ev.start + Math.max(ev.duration, 1) > from) out.push(ev.start);
+    return out;
+  }
+  const baseDay = Date.UTC(base.y, base.mo, base.d) / DAY;
+  const fromComps = compsOf(from - ev.duration - DAY, tz);
+  const fromDay = Date.UTC(fromComps.y, fromComps.mo, fromComps.d) / DAY;
+  // COUNT がなければ、表示する期間の少し手前まで一気に進める
+  let n0 = 0;
+  if (r.count == null) {
+    if (r.freq === 'DAILY') n0 = Math.floor((fromDay - baseDay) / r.interval) - 1;
+    else if (r.freq === 'WEEKLY') n0 = Math.floor((fromDay - baseDay) / (7 * r.interval)) - 1;
+    else if (r.freq === 'MONTHLY') n0 = Math.floor(((fromComps.y - base.y) * 12 + fromComps.mo - base.mo) / r.interval) - 1;
+    else n0 = Math.floor((fromComps.y - base.y) / r.interval) - 1;
+    n0 = Math.max(0, n0);
+  }
+  const limit = r.count != null ? Math.min(r.count, 5000) : Infinity;
+  let produced = 0;
+  for (let n = n0, guard = 0; guard < 3000; n++, guard++) {
+    const days = candidates(r, base, n);
+    let past = false;
+    for (const c of days) {
+      const dayMs = Date.UTC(c.y, c.mo, c.d);
+      if (dayMs < Date.UTC(base.y, base.mo, base.d)) continue; // DTSTART より前は数えない
+      const s = ev.toMs({ ...c, h: base.h, mi: base.mi, s: base.s });
+      if (r.until != null && s > r.until) return out;
+      if (produced >= limit) return out;
+      produced++;
+      if (s >= to) { past = true; break; }
+      if (s + Math.max(ev.duration, 1) > from) out.push(s);
+    }
+    if (past) return out;
+  }
+  return out;
+}
+
+function daysInMonth(y, mo) { return new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(); }
+
+// n 回目の周期に入る日付（年・月・日）を、日付順に返す
+function candidates(r, base, n) {
+  const res = [];
+  if (r.freq === 'DAILY') {
+    res.push(addDays(base, n * r.interval));
+  } else if (r.freq === 'WEEKLY') {
+    const wdBase = new Date(Date.UTC(base.y, base.mo, base.d)).getUTCDay();
+    const monday = addDays(base, -((wdBase + 6) % 7) + n * 7 * r.interval);
+    const wds = (r.byday && r.byday.length ? r.byday.map((b) => b.wd) : [wdBase])
+      .map((wd) => (wd + 6) % 7).sort((a, b) => a - b);
+    for (const off of [...new Set(wds)]) res.push(addDays(monday, off));
+  } else if (r.freq === 'MONTHLY') {
+    const t = base.mo + n * r.interval;
+    const y = base.y + Math.floor(t / 12), mo = ((t % 12) + 12) % 12;
+    res.push(...monthDays(r, y, mo, base));
+  } else if (r.freq === 'YEARLY') {
+    const y = base.y + n * r.interval;
+    const months = r.bymonth && r.bymonth.length ? r.bymonth : [base.mo];
+    for (const mo of [...months].sort((a, b) => a - b)) {
+      if (r.byday && r.byday.length) res.push(...monthDays(r, y, mo, base));
+      else res.push(...monthDays({ bymonthday: r.bymonthday }, y, mo, base));
+    }
+  }
+  return res;
+}
+
+function monthDays(r, y, mo, base) {
+  const dim = daysInMonth(y, mo), days = new Set();
+  if (r.byday && r.byday.length) {
+    for (const b of r.byday) {
+      const first = new Date(Date.UTC(y, mo, 1)).getUTCDay();
+      const all = [];
+      for (let d = 1 + ((b.wd - first + 7) % 7); d <= dim; d += 7) all.push(d);
+      if (b.n === 0) all.forEach((d) => days.add(d));
+      else { const d = b.n > 0 ? all[b.n - 1] : all[all.length + b.n]; if (d) days.add(d); }
+    }
+  } else {
+    const list = r.bymonthday && r.bymonthday.length ? r.bymonthday : [base.d];
+    for (const md of list) {
+      const d = md > 0 ? md : dim + md + 1;
+      if (d >= 1 && d <= dim) days.add(d); // 存在しない日（2月30日など）は飛ばす
+    }
+  }
+  return [...days].sort((a, b) => a - b).map((d) => ({ y, mo, d, h: 0, mi: 0, s: 0 }));
+}
+
+/* ---------- Cloudflare Access のトークン確認 ---------- */
+async function verifyAccess(request, env) {
+  const team = (env.ACCESS_TEAM_DOMAIN || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const aud = (env.ACCESS_AUD || '').trim();
+  if (!team || !aud) return { ok: false, status: 503, code: 'access_not_configured' };
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (!token) return { ok: false, status: 401, code: 'login_required' };
+  try {
+    const [h, p, sig] = token.split('.');
+    const header = JSON.parse(b64urlText(h));
+    const payload = JSON.parse(b64urlText(p));
+    if (header.alg !== 'RS256') throw new Error('alg');
+    const key = await accessKey(team, header.kid);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlBytes(sig), new TextEncoder().encode(h + '.' + p));
+    if (!ok) throw new Error('sig');
+    const now = Math.floor(Date.now() / 1000);
+    const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+    if (!auds.includes(aud)) throw new Error('aud');
+    if (!(payload.exp > now)) throw new Error('exp');
+    if (payload.nbf && payload.nbf > now + 60) throw new Error('nbf');
+    if (payload.iss !== 'https://' + team) throw new Error('iss');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, status: 403, code: 'login_invalid' };
+  }
+}
+
+async function accessKey(team, kid) {
+  let c = memo.certs;
+  if (!c || c.team !== team || Date.now() - c.at > 3600000 || !c.keys.has(kid)) {
+    const res = await fetch('https://' + team + '/cdn-cgi/access/certs');
+    if (!res.ok) throw new Error('certs');
+    const body = await res.json();
+    const keys = new Map();
+    for (const jwk of body.keys || []) {
+      keys.set(jwk.kid, await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
+    }
+    c = memo.certs = { team, at: Date.now(), keys };
+  }
+  const key = c.keys.get(kid);
+  if (!key) throw new Error('kid');
+  return key;
+}
+
+function b64urlBytes(s) {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  const u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u;
+}
+function b64urlText(s) { return new TextDecoder().decode(b64urlBytes(s)); }

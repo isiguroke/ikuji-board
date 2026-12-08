@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
 <style>
-/* 1画面固定。上に小さめの時計、下に「授乳・睡眠・おむつ」の3枚。
+/* 1画面固定。上に小さめの時計、まんなかに「ミルク・睡眠・おむつ」の3枚、その下に今日・明日の予定（Cloudflare 版でカレンダーを設定したときだけ）。
    各カードの円は、前回からタイマーを「いつもの間隔」でかけたもの。色の面積が残り時間で、なくなったら「いつもならそろそろ」。
    カードが縦長なら「見出し→円→経過時間→目安」の縦積み、横長なら円の右に文字。暗い部屋向けの単一ダークテーマ。 */
 :root {
@@ -27,7 +27,7 @@
 * { box-sizing:border-box }
 html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--f-jp); overflow:hidden; -webkit-text-size-adjust:100% }
 
-.screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; row-gap:calc(var(--pad) * .5);
+.screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; row-gap:calc(var(--pad) * .5);
   padding:calc(var(--pad) * .7 + env(safe-area-inset-top,0px)) calc(var(--pad) + env(safe-area-inset-right,0px)) calc(var(--pad) * .6 + env(safe-area-inset-bottom,0px)) calc(var(--pad) + env(safe-area-inset-left,0px));
   transition:transform 1s ease }
 .night .screen { filter:brightness(.7) }
@@ -81,6 +81,17 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .card.over .disc .rim { stroke:var(--over); stroke-width:3 }
 .card.over .big, .card.over .big .unit, .card.over .sub { color:var(--over) }
 
+/* 予定: 今日・明日のこれからの予定を最大3件。時刻とタイトルだけ */
+.agenda { display:flex; align-items:baseline; gap:.7em; min-width:0; border-top:1px solid var(--line); padding-top:calc(var(--pad) * .35); font-size:clamp(14px, min(1.9vw, 3.1vh), 34px) }
+.agenda[hidden] { display:none }
+.cal-ico { width:1em; height:1em; flex:none; align-self:center; fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.ev-list { list-style:none; margin:0; padding:0; display:flex; gap:.4em 1.8em; min-width:0; flex:1 }
+.ev { display:flex; align-items:baseline; gap:.45em; min-width:0; flex:1 1 0; white-space:nowrap }
+.ev-day { color:var(--ink-2); font-size:.78em; flex:none }
+.ev-time { font-family:var(--f-num); font-weight:600; font-variant-numeric:tabular-nums; flex:none }
+.ev-title { overflow:hidden; text-overflow:ellipsis; min-width:0 }
+.ev-more, .ev-none { color:var(--muted); font-size:.85em; flex:none }
+
 footer { font-size:var(--small) }
 .notice { color:var(--warn) }
 .notice.quiet { color:var(--muted) }
@@ -111,6 +122,10 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
   header { font-size:clamp(14px, min(3.6vw, 2.2vh), 32px) }
   .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
   .cards { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(3, minmax(0,1fr)); row-gap:calc(var(--pad) * .4) }
+  .agenda { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px) }
+  .ev-list { flex-direction:column }
+  .ev { flex:none }
+  .cal-ico { align-self:flex-start; margin-top:.15em }
 }
 
 /* container query 非対応の古いブラウザ向けの近似 */
@@ -164,6 +179,11 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     </div></section>
   </main>
 
+  <section class="agenda" id="agenda" aria-label="予定" hidden>
+    <svg class="cal-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    <ul class="ev-list" id="ev-list"></ul>
+  </section>
+
   <footer><div class="notice" id="notice" hidden></div></footer>
 </div>
 
@@ -172,8 +192,9 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
 <div class="settings" id="settings" hidden>
   <form class="sheet" id="settings-form" autocomplete="off">
     <h2>設定</h2>
-    <p>ぴよログアプリの「設定 → データフィード」で作ったURLを貼り付けてください。URLはこの端末のブラウザにだけ保存されます。</p>
-    <label for="feed-url">データフィードURL
+    <p id="direct-help">ぴよログアプリの「設定 → データフィード」で作ったURLを貼り付けてください。URLはこの端末のブラウザにだけ保存されます。</p>
+    <p id="server-help" hidden>ぴよログのフィードURLとカレンダーは、Cloudflare 側の設定から読み込んでいます。変えるときは Cloudflare の環境変数を変更してください。</p>
+    <label for="feed-url" id="feed-label">データフィードURL
       <input type="text" id="feed-url" inputmode="url" spellcheck="false" placeholder="https://feed.piyolog.com/v1/feed/24h/…">
     </label>
     <label for="birthday">誕生日（日付の横に「生後○日目」を出します。空欄なら出しません）
@@ -316,12 +337,40 @@ function setCard(id, o){
 function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval - now) / interval)); }
 
 var data = null, lastOk = 0, lastErr = null, isDemo = false;
+// 読み込み先: 'server' = Cloudflare の /api/data（ログインして見る版）、'direct' = この端末に保存したフィードURLを直接読む版
+var mode = null, cal = null, serverBirthday = '';
+function birthday(){ return lsGet(BKEY) || serverBirthday; }
+
+/* ---------- 予定 ---------- */
+function dayStart(t){ var d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+function renderAgenda(now){
+  var box = $('#agenda'), list = $('#ev-list');
+  box.hidden = !cal;
+  if (!cal) return;
+  list.textContent = '';
+  function li(cls, text){ var el = document.createElement('li'); el.className = cls; el.textContent = text; list.appendChild(el); return el; }
+  if (cal.error){ li('ev-none', '予定を読み込めません'); return; }
+  var today = dayStart(now), tomorrow = dayStart(today + 36 * HOUR), after = dayStart(tomorrow + 36 * HOUR);
+  // 終わっていない、あさってより前に始まる予定だけ（終了時刻のない予定は開始時刻まで出す）
+  var evs = (cal.events || []).filter(function(e){ return Math.max(e.end, e.start + 1) > now && e.start < after; });
+  if (!evs.length){ li('ev-none', '今日・明日の予定はありません'); return; }
+  var MAXN = 3;
+  evs.slice(0, MAXN).forEach(function(e){
+    var el = li('ev', '');
+    var day = Math.max(e.start, today) < tomorrow ? '今日' : '明日';
+    var time = e.allDay ? '終日' : (e.start <= now ? '〜' + hm(e.end) : hm(e.start));
+    [['ev-day', day], ['ev-time', time], ['ev-title', e.title]].forEach(function(p){
+      var s = document.createElement('span'); s.className = p[0]; s.textContent = p[1]; el.appendChild(s);
+    });
+  });
+  if (evs.length > MAXN) li('ev-more', 'ほか' + (evs.length - MAXN) + '件');
+}
 
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
   $('#clock').textContent = h + ':' + pad2(d.getMinutes());
   $('#date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
-  var age = ageDays(lsGet(BKEY), d);
+  var age = ageDays(birthday(), d);
   $('#age').textContent = age ? '生後' + age + '日目' : '';
   $('#age').hidden = !age;
   document.body.classList.toggle('night', h >= 22 || h < 6);
@@ -351,37 +400,77 @@ function render(){
   else setCard('sleep', { title:'睡眠', sub:none });
   if (v.diaper) timer('diaper', 'おむつ', v.diaper.t, v.diaper.interval, '次');
   else setCard('diaper', { title:'おむつ', sub:none });
+
+  renderAgenda(now);
 }
 
 /* ---------- 取得（2分ごと。失敗したら間隔をのばす） ---------- */
 var timer = null, failures = 0;
-var ERR = { feed_unavailable:'URLが無効か期限切れです', rate_limit_exceeded:'アクセスが多すぎます', feed_response_too_large:'24時間のフィードを使ってください' };
+var ERR = { feed_unavailable:'URLが無効か期限切れです', rate_limit_exceeded:'アクセスが多すぎます', feed_response_too_large:'24時間のフィードを使ってください',
+  // Cloudflare 版の /api/data が返すもの
+  not_configured:'Cloudflare に PIYOLOG_FEED_URL が設定されていません', bad_feed_url:'Cloudflare の PIYOLOG_FEED_URL の形が違います',
+  access_not_configured:'Cloudflare に ACCESS_TEAM_DOMAIN と ACCESS_AUD が設定されていません',
+  login_required:'ログインし直してください（ページを再読み込み）', login_invalid:'ログインし直してください（ページを再読み込み）',
+  fetch_failed:'ぴよログに接続できませんでした' };
+function feedError(code, status){ return ERR[code] || ('取得できませんでした（' + (code || status) + '）'); }
+function succeed(json){
+  data = json; lastOk = Date.now(); lastErr = null; failures = 0;
+  timer = setTimeout(poll, 2 * 60 * 1000);
+  render();
+}
+function fail(e){
+  failures++;
+  lastErr = (e && e.message && !/fetch|network|load/i.test(e.message)) ? e.message : '通信できませんでした';
+  var wait = Math.min(15 * 60 * 1000, 60 * 1000 * Math.pow(2, failures - 1));
+  timer = setTimeout(poll, wait * (0.8 + Math.random() * 0.4));
+  render();
+}
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (mode === 'direct') return pollDirect();
+  // まず Cloudflare 版の /api/data を試す。JSON が返らなければ（GitHub Pages やローカル）直接読む版に切り替える
+  fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
+    .then(function(res){
+      // ログインの期限が切れると、Cloudflare Access のログイン画面へ転送される
+      if (res.type === 'opaqueredirect'){ mode = 'server'; applyMode(); throw new Error('ログインの期限が切れました。ページを再読み込みしてログインしてください'); }
+      if ((res.headers.get('content-type') || '').indexOf('application/json') < 0){
+        if (mode !== 'server') return 'direct';
+        throw new Error('取得できませんでした（' + res.status + '）');
+      }
+      mode = 'server'; applyMode();
+      return res.json().then(function(j){
+        if (!res.ok) throw new Error(feedError(j && j.error && j.error.code, res.status));
+        cal = j.calendar || null;
+        serverBirthday = j.birthday || '';
+        var p = j.piyolog || {};
+        if (p.error) throw new Error(feedError(p.error.code));
+        if (!Array.isArray(p.records)) throw new Error('データの形式が想定と違います');
+        return p;
+      });
+    })
+    .then(function(r){
+      if (r === 'direct'){ mode = 'direct'; applyMode(); pollDirect(); return; }
+      succeed(r);
+    }, function(e){
+      if (mode !== 'server'){ mode = 'direct'; applyMode(); pollDirect(); return; } // file:// などで /api/data に届かない
+      fail(e);
+    });
+}
+function pollDirect(){
+  cal = null; // 直接読む版には予定がない
   var url = store.get();
   if (!url){ data = null; lastErr = 'データフィードURLが未設定です'; render(); openSettings(); return; }
   fetch(url, { credentials:'omit', referrerPolicy:'no-referrer' })
     .then(function(res){
       if (res.ok) return res.json();
-      return res.json().catch(function(){ return {}; }).then(function(j){
-        var code = j && j.error && j.error.code;
-        throw new Error(ERR[code] || ('取得できませんでした（' + res.status + '）'));
-      });
+      return res.json().catch(function(){ return {}; }).then(function(j){ throw new Error(feedError(j && j.error && j.error.code, res.status)); });
     })
     .then(function(json){
       if (!json || !Array.isArray(json.records)) throw new Error('データの形式が想定と違います');
-      data = json; lastOk = Date.now(); lastErr = null; failures = 0;
-      timer = setTimeout(poll, 2 * 60 * 1000);
-      render();
+      succeed(json);
     })
-    .catch(function(e){
-      failures++;
-      lastErr = (e && e.message && !/fetch|network|load/i.test(e.message)) ? e.message : '通信できませんでした';
-      var wait = Math.min(15 * 60 * 1000, 60 * 1000 * Math.pow(2, failures - 1));
-      timer = setTimeout(poll, wait * (0.8 + Math.random() * 0.4));
-      render();
-    });
+    .catch(fail);
 }
 
 /* ---------- デモデータ（架空） ---------- */
@@ -402,6 +491,16 @@ function demoFeed(){
   recs.sort(function(a, b){ return Date.parse(a.datetime) - Date.parse(b.datetime); });
   return { schema_version:1, generated_at:iso(now), range:{ from:iso(now - 24 * HOUR), to:iso(now) }, records:recs };
 }
+function demoCal(){
+  var now = Date.now(), tomorrow = dayStart(dayStart(now) + 36 * HOUR);
+  var soon = Math.ceil((now + 50 * MIN) / (15 * MIN)) * 15 * MIN;
+  return { events:[
+    { start:soon, end:soon + HOUR, allDay:false, title:'1か月健診（小児科）' },
+    { start:tomorrow, end:tomorrow + 24 * HOUR, allDay:true, title:'出生届の提出' },
+    { start:tomorrow + 10 * HOUR, end:tomorrow + 10.5 * HOUR, allDay:false, title:'ごみ出し（燃えるごみ）' },
+    { start:tomorrow + 15 * HOUR, end:tomorrow + 16 * HOUR, allDay:false, title:'祖父母が来る' }
+  ] };
+}
 
 /* ---------- 設定 ---------- */
 var gear = $('#open-settings'), hideTimer = null;
@@ -419,20 +518,33 @@ document.addEventListener('keydown', function(e){
   if (document.activeElement !== gear) revealGear(true);
 });
 
+// Cloudflare 版では、フィードURLの欄と「URLを消去」を隠す
+function applyMode(){
+  var server = mode === 'server';
+  $('#direct-help').hidden = server; $('#feed-label').hidden = server; $('#clear-btn').hidden = server;
+  $('#server-help').hidden = !server;
+}
 function openSettings(){
+  applyMode();
   $('#feed-url').value = store.get();
-  $('#birthday').value = lsGet(BKEY);
+  $('#birthday').value = birthday();
   $('#settings-msg').textContent = '';
   $('#settings').hidden = false;
   gear.classList.remove('show');
-  setTimeout(function(){ $('#feed-url').focus(); }, 50);
+  setTimeout(function(){ (mode === 'server' ? $('#birthday') : $('#feed-url')).focus(); }, 50);
 }
 function closeSettings(){ $('#settings').hidden = true; }
 gear.addEventListener('click', openSettings);
 $('#close-btn').addEventListener('click', closeSettings);
 $('#settings-form').addEventListener('submit', function(e){
   e.preventDefault();
-  lsSet(BKEY, $('#birthday').value);
+  var b = $('#birthday').value;
+  // Cloudflare 側の誕生日と同じなら、この端末には保存しない（Cloudflare 側の変更がそのまま反映されるように）
+  lsSet(BKEY, b === serverBirthday ? '' : b);
+  if (mode === 'server'){
+    if (isDemo){ isDemo = false; data = null; cal = null; closeSettings(); poll(); return; }
+    closeSettings(); render(); return;
+  }
   var v = $('#feed-url').value.trim();
   // デモ表示中にURLを空のまま保存したとき、またはURLが変わっていないときは、誕生日だけ反映して閉じる
   if ((!v && isDemo) || (v === store.get() && !isDemo && data)){ closeSettings(); render(); return; }
