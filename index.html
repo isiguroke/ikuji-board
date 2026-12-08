@@ -83,10 +83,10 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .card.over .disc .rim { stroke:var(--over); stroke-width:3 }
 .card.over .big, .card.over .big .unit, .card.over .sub { color:var(--over) }
 
-/* 予定: 今日・明日のこれからの予定を最大3件。時刻とタイトルだけ */
-.agenda { display:flex; align-items:baseline; gap:.7em; min-width:0; border-top:1px solid var(--line); padding-top:calc(var(--pad) * .35); font-size:clamp(14px, min(1.9vw, 3.1vh), 34px) }
+/* 予定: 今日・明日のこれからの予定を最大3件。明日の予定にだけ「明日」を付ける */
+.agenda { display:flex; align-items:center; gap:.7em; min-width:0; border-top:1px solid var(--line); padding-top:calc(var(--pad) * .35); font-size:clamp(14px, min(1.9vw, 3.1vh), 34px) }
 .agenda[hidden] { display:none }
-.cal-ico { width:1em; height:1em; flex:none; align-self:center; fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.cal-ico { width:1em; height:1em; flex:none; position:relative; top:.09em; /* 和文の字面の中心に合わせる */ fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .ev-list { list-style:none; margin:0; padding:0; display:flex; gap:.4em 1.8em; min-width:0; flex:1 }
 .ev { display:flex; align-items:baseline; gap:.45em; min-width:0; flex:1 1 0; white-space:nowrap }
 .ev-day { color:var(--ink-2); font-size:.78em; flex:none }
@@ -383,9 +383,10 @@ function renderAgenda(now){
   var MAXN = 3;
   evs.slice(0, MAXN).forEach(function(e){
     var el = li('ev', '');
-    var day = Math.max(e.start, today) < tomorrow ? '今日' : '明日';
+    var isToday = Math.max(e.start, today) < tomorrow;
     var time = e.allDay ? '終日' : (e.start <= now ? '〜' + hm(e.end) : hm(e.start));
-    [['ev-day', day], ['ev-time', time], ['ev-title', e.title]].forEach(function(p){
+    [['ev-day', isToday ? '' : '明日'], ['ev-time', time], ['ev-title', e.title]].forEach(function(p){
+      if (!p[1]) return;
       var s = document.createElement('span'); s.className = p[0]; s.textContent = p[1]; el.appendChild(s);
     });
   });
