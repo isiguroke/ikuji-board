@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#121211">
 <title>育児ボード</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,600..800&family=Manrope:wght@700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500..800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
 <style>
 /* 1画面固定。上に小さめの時計、まんなかに「ミルク・睡眠・おむつ」の3枚、その下に今日・明日の予定（Cloudflare 版でカレンダーを設定したときだけ）。
    各カードの円は、前回からタイマーを「いつもの間隔」でかけたもの。色の面積が残り時間で、なくなったら「いつもならそろそろ」。
@@ -19,8 +19,8 @@
   --face:#1c1c1b; --tick:#3d3d39;
   --c-feed:#4c9cf0; --c-sleep:#a58cf2; --c-diaper:#37b98c;
   --warn:#f2b84b; --over:#f08470;
-  --f-num:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-jp:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+  --f-num:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-jp:"Manrope","Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
   --pad:clamp(16px, 4vmin, 72px);
   --small:clamp(13px, min(1.8vw, 2.8vh), 30px);
 }
@@ -33,7 +33,7 @@ html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font
 .night .screen { filter:brightness(.7) }
 
 header { display:flex; align-items:baseline; justify-content:space-between; gap:1em; font-size:clamp(14px, min(2vw, 3.2vh), 36px); color:var(--ink-2) }
-.clock { font-family:"Manrope",var(--f-num); font-weight:700; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:proportional-nums; letter-spacing:-.01em }
+.clock { font-family:var(--f-num); font-weight:700; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:proportional-nums; letter-spacing:-.01em }
 .clock .colon { margin:0 -.03em; position:relative; top:-.05em } /* Manrope のコロンは左右が広く低めなので、詰めて数字の中央に上げる */
 .date { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.15em .6em; min-width:0 }
 .date > span { white-space:nowrap }
@@ -51,7 +51,9 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
   --d:min(76cqw, calc(100cqh - var(--u) * 11.2 - 16px)); }
 .txt { display:contents }
 .title { grid-area:title; display:flex; align-items:center; gap:.4em; font-size:calc(var(--u) * 1.3); font-weight:700; line-height:1.2; color:var(--ink-2); white-space:nowrap; max-width:100% }
-.title svg { width:1em; height:1em; flex:none; fill:none; stroke:var(--c); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.title { position:relative }
+/* 円の上に置くときは、文字だけを円の中心にそろえ、アイコンは文字の左にぶら下げる */
+.title svg { position:absolute; right:100%; margin-right:.4em; width:1em; height:1em; flex:none; fill:none; stroke:var(--c); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .disc { grid-area:disc; display:block; width:var(--d); height:var(--d); margin:calc(var(--u) * .55) 0 calc(var(--u) * .35) }
 .big { grid-area:big; font-family:var(--f-num); font-weight:800; font-size:min(calc(var(--u) * 3.6), 20cqw); line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums; letter-spacing:-.02em; max-width:100% }
 .big .unit { font-family:var(--f-jp); font-weight:700; font-size:.38em; letter-spacing:0; margin-left:.08em; color:var(--ink-2) }
@@ -69,6 +71,7 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
     --d:min(calc(100cqh - 12px), 40cqw); }
   .txt { grid-area:txt; display:flex; flex-direction:column; align-items:flex-start; min-width:0; max-width:100% }
   .disc { margin:0 }
+  .title svg { position:static; margin-right:0 }
   .big { margin-top:calc(var(--u) * .2); font-size:min(calc(var(--u) * 3.6), calc((100cqw - var(--d) - var(--u) * 1.2) / 4.4)) }
 }
 
@@ -142,6 +145,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       --u:clamp(10px, min(4vw, 2vh), 30px); --d:min(36vw, 20vh) }
     .txt { grid-area:txt; display:flex; flex-direction:column; align-items:flex-start; min-width:0 }
     .disc { margin:0 }
+    .title svg { position:static; margin-right:0 }
     .big { font-size:min(9vw, 5vh) }
   }
 }
@@ -247,7 +251,7 @@ function ageDays(s, d){
 
 /* ---------- 表示用 ---------- */
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
-function hm(t){ var d = new Date(t); return d.getHours() + ':' + pad2(d.getMinutes()); }
+function hm(t){ var d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); } // 時刻は 09:05 のように2けた
 // 経過時間を「2時間12分前」の形に。数字は大きく、単位は小さく
 function durHTML(ms, suffix){
   var m = Math.max(0, Math.floor(ms / MIN));
@@ -396,7 +400,7 @@ function renderAgenda(now){
 
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
-  $('#clock').innerHTML = h + '<span class="colon">:</span>' + pad2(d.getMinutes());
+  $('#clock').innerHTML = pad2(h) + '<span class="colon">:</span>' + pad2(d.getMinutes());
   $('#date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
   var age = ageDays(birthday(), d);
   $('#age').textContent = age ? '生後' + age + '日目' : '';
