@@ -45,9 +45,9 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 #c-diaper { --c:var(--c-diaper) }
 
 /* 縦長のカード（横長画面の3列）: 見出し → 円 → 経過時間 → 目安 を中央ぞろえで縦に積む */
-.card-in { height:100%; display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"title" "disc" "big" "sub"; align-content:center; justify-items:center; text-align:center;
+.card-in { height:100%; display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"title" "disc" "big" "note" "sub"; align-content:center; justify-items:center; text-align:center;
   --u:clamp(10px, min(5.5cqw, 4.2cqh), 40px);
-  --d:min(76cqw, calc(100cqh - var(--u) * 9.8 - 16px)); }
+  --d:min(76cqw, calc(100cqh - var(--u) * 11.2 - 16px)); }
 .txt { display:contents }
 .title { grid-area:title; display:flex; align-items:center; gap:.4em; font-size:calc(var(--u) * 1.3); font-weight:700; line-height:1.2; color:var(--ink-2); white-space:nowrap; max-width:100% }
 .title svg { width:1em; height:1em; flex:none; fill:none; stroke:var(--c); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
@@ -57,7 +57,9 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .big .part + .part { margin-left:.15em }
 .big .word { font-family:var(--f-jp); font-weight:700; font-size:.5em; letter-spacing:0 }
 .sub { grid-area:sub; font-size:calc(var(--u) * 1.15); line-height:1.3; margin-top:calc(var(--u) * .35); color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
-.sub:empty::before { content:"\00a0" }
+.sub:empty::before, .note:empty::before { content:"\00a0" }
+/* ミルクのカードだけ「前回 母乳＋ミルク 60ml」。ほかのカードは空行にして、3枚の数字と目安の高さをそろえる */
+.note { grid-area:note; font-size:calc(var(--u) * .95); line-height:1.3; margin-top:calc(var(--u) * .1); color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
 
 /* 横長のカード（縦長画面の3段）: 円の右に文字 */
 @container card (min-aspect-ratio: 23/20) {
@@ -158,6 +160,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       <div class="txt">
         <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8"/></svg><span class="t">ミルク</span></div>
         <div class="big">—</div>
+        <div class="note"></div>
         <div class="sub"></div>
       </div>
     </div></section>
@@ -166,6 +169,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       <div class="txt">
         <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span class="t">睡眠</span></div>
         <div class="big">—</div>
+        <div class="note"></div>
         <div class="sub"></div>
       </div>
     </div></section>
@@ -174,6 +178,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       <div class="txt">
         <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.5 12 2.5 12 2.5z"/></svg><span class="t">おむつ</span></div>
         <div class="big">—</div>
+        <div class="note"></div>
         <div class="sub"></div>
       </div>
     </div></section>
@@ -257,8 +262,28 @@ function mean(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0)
 function recentMean(a, n){ var s = a.slice(Math.max(0, a.length - n)); return s.length >= 2 ? mean(s) : null; }
 
 /* ---------- 記録 → いまの状態 ---------- */
+var FEED_LABEL = { BreastFeeding:'母乳', Formula:'ミルク', ExpressedBreastMilk:'搾母乳' };
+// 量（ml）。フィードに量が入っていて形が分かるときだけ使う
+function mlOf(r){
+  var c = [r.value, r.amount, r.volume];
+  for (var i = 0; i < c.length; i++){
+    var x = c[i];
+    if (typeof x === 'number' && x > 0) return x;
+    if (x && typeof x.value === 'number' && x.value > 0 && (!x.unit || /^ml$/i.test(x.unit))) return x.value;
+  }
+  return 0;
+}
+// 前回の授乳（30分以内にまとめた1回）の中身: 「前回 母乳＋ミルク 60ml」
+function feedNote(items){
+  var order = [], ml = {};
+  items.forEach(function(r){
+    if (order.indexOf(r.type) < 0){ order.push(r.type); ml[r.type] = 0; }
+    ml[r.type] += mlOf(r.raw || {});
+  });
+  return '前回 ' + order.map(function(t){ return FEED_LABEL[t] + (ml[t] ? ' ' + Math.round(ml[t]) + 'ml' : ''); }).join('＋');
+}
 function derive(json, now){
-  var recs = json.records.map(function(r){ return { type:r.type, t:Date.parse(r.datetime) }; })
+  var recs = json.records.map(function(r){ return { type:r.type, t:Date.parse(r.datetime), raw:r }; })
     .filter(function(r){ return isFinite(r.t) && r.t <= now + 5 * MIN; })
     .sort(function(a, b){ return a.t - b.t; });
   function lastOf(types){ for (var i = recs.length - 1; i >= 0; i--) if (types.indexOf(recs[i].type) >= 0) return recs[i]; return null; }
@@ -268,11 +293,11 @@ function derive(json, now){
   recs.forEach(function(r){
     if (FEED_TYPES.indexOf(r.type) < 0) return;
     var l = sess[sess.length - 1];
-    if (l && r.t - l.end <= 30 * MIN) l.end = r.t; else sess.push({ start:r.t, end:r.t });
+    if (l && r.t - l.end <= 30 * MIN){ l.end = r.t; l.items.push(r); } else sess.push({ start:r.t, end:r.t, items:[r] });
   });
   var feedGaps = [];
   for (var i = 1; i < sess.length; i++){ var g = sess[i].start - sess[i - 1].start; if (g >= 45 * MIN && g <= 6 * HOUR) feedGaps.push(g); }
-  var feed = sess.length ? { t:sess[sess.length - 1].start, interval:recentMean(feedGaps, 8) || DEFAULT.feed } : null;
+  var feed = sess.length ? { t:sess[sess.length - 1].start, interval:recentMean(feedGaps, 8) || DEFAULT.feed, note:feedNote(sess[sess.length - 1].items) } : null;
 
   // 睡眠: 寝る→起きるの組から、ねている長さと起きている長さの「いつも」を出す
   var sleeps = [], open = null;
@@ -328,6 +353,7 @@ function setCard(id, o){
   el.querySelector('.t').textContent = o.title;
   el.querySelector('.big').innerHTML = o.big || '—';
   el.querySelector('.sub').textContent = o.sub || '';
+  el.querySelector('.note').textContent = o.note || '';
   el.querySelector('.wedge').setAttribute('d', wedgePath(o.f || 0));
   el.classList.toggle('empty', !o.big);
   el.classList.toggle('warn', o.state === 'warn');
@@ -388,13 +414,13 @@ function render(){
   var none = data ? '24時間以内の記録なし' : '';
 
   // 3枚とも同じ決まり: 数字は「○時間○分前」、円は目安までの残り、目安の20分前から黄色、過ぎたら赤
-  function timer(id, title, t, interval, nextWord){
+  function timer(id, title, t, interval, nextWord, note){
     var due = t + interval, left = due - now;
-    setCard(id, { title:title, big:durHTML(now - t, '前'), f:remain(t, interval, now),
+    setCard(id, { title:title, big:durHTML(now - t, '前'), f:remain(t, interval, now), note:note,
       state: left < 0 ? 'over' : left <= 20 * MIN ? 'warn' : '',
       sub: left < 0 ? hm(due) + ' を過ぎた' : nextWord + ' ' + hm(due) + ' ごろ' });
   }
-  if (v.feed) timer('feed', 'ミルク', v.feed.t, v.feed.interval, '次');
+  if (v.feed) timer('feed', 'ミルク', v.feed.t, v.feed.interval, '次', v.feed.note);
   else setCard('feed', { title:'ミルク', sub:none });
   if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね' : 'おきた', v.sleep.t, v.sleep.interval, v.sleep.asleep ? '起きる' : 'ねんね');
   else setCard('sleep', { title:'睡眠', sub:none });
