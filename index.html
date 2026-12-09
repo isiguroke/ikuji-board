@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500..800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
 <style>
-/* 1画面固定。上に小さめの時計、まんなかに「ミルク・睡眠・おむつ」の3枚、その下に今日・明日の予定（Cloudflare 版でカレンダーを設定したときだけ）。
+/* 1画面固定。上に小さめの時計、まんなかに「ミルク・睡眠・おむつ」の3枚、その下に今日の予定（Cloudflare 版でカレンダーを設定したときだけ）。
    各カードの円は、前回からタイマーを「いつもの間隔」でかけたもの。色の面積が残り時間で、なくなったら「いつもならそろそろ」。
    カードが縦長なら「見出し→円→経過時間→目安」の縦積み、横長なら円の右に文字。暗い部屋向けの単一ダークテーマ。 */
 :root {
@@ -90,13 +90,12 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .card.over .disc .rim { stroke:var(--over); stroke-width:3 }
 .card.over .big, .card.over .big .unit, .card.over .sub { color:var(--over) }
 
-/* 予定: 今日・明日のこれからの予定を最大3件。明日の予定にだけ「明日」を付ける */
+/* 予定: 今日のこれからの予定を最大3件 */
 .agenda { display:flex; align-items:center; gap:.7em; min-width:0; border-top:1px solid var(--line); padding-top:calc(var(--pad) * .6 - .2em); /* 区切り線〜文字と、文字〜画面の下を同じにする */ font-size:clamp(14px, min(1.9vw, 3.1vh), 34px) }
 .agenda[hidden] { display:none }
 .cal-ico { width:1em; height:1em; flex:none; position:relative; top:.09em; /* 和文の字面の中心に合わせる */ fill:none; stroke:var(--ink-2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .ev-list { list-style:none; margin:0; padding:0; display:flex; gap:.4em 1.8em; min-width:0; flex:1 }
 .ev { display:flex; align-items:baseline; gap:.45em; min-width:0; flex:1 1 0; white-space:nowrap }
-.ev-day { color:var(--ink-2); font-size:.78em; flex:none }
 .ev-time { font-family:var(--f-num); font-weight:600; font-variant-numeric:tabular-nums; flex:none }
 .ev-title { overflow:hidden; text-overflow:ellipsis; min-width:0 }
 .ev-more, .ev-none { color:var(--muted); font-size:.85em; flex:none }
@@ -404,16 +403,15 @@ function renderAgenda(now){
   list.textContent = '';
   function li(cls, text){ var el = document.createElement('li'); el.className = cls; el.textContent = text; list.appendChild(el); return el; }
   if (cal.error){ li('ev-none', '予定を読み込めません'); return; }
-  var today = dayStart(now), tomorrow = dayStart(today + 36 * HOUR), after = dayStart(tomorrow + 36 * HOUR);
-  // 終わっていない、あさってより前に始まる予定だけ（終了時刻のない予定は開始時刻まで出す）
-  var evs = (cal.events || []).filter(function(e){ return Math.max(e.end, e.start + 1) > now && e.start < after; });
-  if (!evs.length){ li('ev-none', '今日・明日の予定はありません'); return; }
+  var tomorrow = dayStart(dayStart(now) + 36 * HOUR);
+  // 終わっていない、今日のうちに始まる予定だけ（終了時刻のない予定は開始時刻まで出す）
+  var evs = (cal.events || []).filter(function(e){ return Math.max(e.end, e.start + 1) > now && e.start < tomorrow; });
+  if (!evs.length){ li('ev-none', '今日の予定はありません'); return; }
   var MAXN = 3;
   evs.slice(0, MAXN).forEach(function(e){
     var el = li('ev', '');
-    var isToday = Math.max(e.start, today) < tomorrow;
     var time = e.allDay ? '終日' : (e.start <= now ? '〜' + hm(e.end) : hm(e.start));
-    [['ev-day', isToday ? '' : '明日'], ['ev-time', time], ['ev-title', e.title]].forEach(function(p){
+    [['ev-time', time], ['ev-title', e.title]].forEach(function(p){
       if (!p[1]) return;
       var s = document.createElement('span'); s.className = p[0]; s.textContent = p[1]; el.appendChild(s);
     });

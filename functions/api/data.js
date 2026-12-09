@@ -71,9 +71,9 @@ async function getCalendar(env, tz) {
   const hit = memo.calendar;
   if (hit && Date.now() - hit.at < CALENDAR_TTL) return hit.value;
   const now = Date.now();
-  // 今日の0時から、あさっての0時まで
+  // 今日の0時から、あしたの0時まで
   const today = startOfDay(now, tz);
-  const from = today, to = addDaysMs(today, 2, tz);
+  const from = today, to = addDaysMs(today, 1, tz);
   let events = [], failed = 0;
   await Promise.all(urls.map(async (u) => {
     try {
