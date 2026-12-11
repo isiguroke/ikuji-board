@@ -39,6 +39,8 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .date { justify-self:end }
 .tabs { align-self:center; display:flex; gap:.2em; padding:.2em; border:1px solid var(--line); border-radius:999px; font-size:.8em }
 .tabs button { font:inherit; font-weight:700; color:var(--muted); background:transparent; border:0; border-radius:999px; padding:.3em 1em; cursor:pointer; white-space:nowrap }
+.tabs button svg { display:block; width:1.3em; height:1.3em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round } /* ダッシュボードは家のアイコン。高さはほかのタブの字と同じ */
+#tab-dash { padding-top:0; padding-bottom:0 }
 .tabs button[aria-selected="true"] { color:var(--ink); background:var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.06) } /* 選んだタブは一段明るい面と上の細い光 */
 
 /* 切り替える2つの画面 */
@@ -55,6 +57,15 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #c-feed { --c:var(--c-feed) }
 #c-sleep { --c:var(--c-sleep) }
 #c-diaper { --c:var(--c-diaper) }
+
+/* お風呂: 3枚の下の1行。円やグラフは出さず、「今日は済み 18:30」「今日はまだ・前回 きのう 18:30」だけ */
+.bath { display:flex; align-items:center; gap:.6em; min-width:0; background:var(--face); border-radius:min(calc(var(--pad) * .35), 20px); padding:.6em var(--inset); font-size:clamp(14px, min(1.9vw, 3.1vh), 34px); color:var(--ink-2); white-space:nowrap; overflow:hidden }
+.bath svg { width:1.1em; height:1.1em; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.bath-t { font-size:.85em; font-weight:700 }
+.bath-v { font-weight:700; color:var(--ink) }
+.bath-v::before { content:""; display:inline-block; vertical-align:-.1em; width:.9em; height:.9em; margin-right:.35em; border:2px solid var(--muted); border-radius:50%; box-sizing:border-box }
+.bath.done .bath-v::before { content:"\2713"; border-color:var(--c-diaper); background:var(--c-diaper); color:var(--bg); font-size:.9em; line-height:.85em; text-align:center; font-weight:700 }
+.bath-s { color:var(--muted); overflow:hidden; text-overflow:ellipsis; min-width:0 }
 
 /* 縦長のカード（横長画面の3列）: 見出し → 円 → 経過時間 → 目安 を中央ぞろえで縦に積む */
 .card-in { height:100%; display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"title" "disc" "big" "note" "sub" "total"; align-content:center; justify-items:center; text-align:center;
@@ -157,7 +168,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 /* タスク・ねこ・植物で同じ見た目（緑の丸にチェック、名前は薄くして線を引く） */
 .task.checking::before, .plant.checking::before { background:var(--c-diaper); border-color:var(--c-diaper); content:"\2713"; font-size:.6em; width:1.25em; height:1.25em; line-height:1.25em; text-align:center; font-weight:700; color:var(--bg) }
 .task.checking .task-text, .plant.checking .plant-name { text-decoration:line-through; color:var(--muted) }
-.task.pop::before, .plant.pop::before, .litter.pop::before { animation:check-in 160ms var(--ease) }
+.task.pop::before, .plant.pop::before { animation:check-in 160ms var(--ease) }
 @keyframes check-in { from { opacity:0; transform:scale(.8) } }
 .task.leaving, .plant.leaving { pointer-events:none; animation:leave 300ms var(--ease) forwards }
 @keyframes leave { to { opacity:0; transform:translateY(-4px) } }
@@ -171,18 +182,6 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #v-cats { grid-template-areas:"due later" "food food"; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto } /* ねこは「これから」が長いので同じ幅 */
 #v-cats .p-due { grid-area:due } #v-cats .p-later { grid-area:later } #v-cats .p-food { grid-area:food }
 .food-chart { height:max(130px, 26vh); position:relative }
-/* トイレ掃除: 「トイレ 1/2・9時間前」。押すと4秒後に記録（そのあいだにもう一度押すと取り消し）。12時間を過ぎたら黄色 */
-#h-food { flex-wrap:wrap; row-gap:.3em }
-.litter { flex:none; display:inline-flex; align-items:center; gap:.4em; margin-left:.8em; font:inherit; font-size:.95em; font-weight:700; font-family:var(--font); color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.2em .6em; cursor:pointer; -webkit-tap-highlight-color:transparent }
-.litter[hidden] { display:none }
-.litter:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
-.litter::before { content:""; flex:none; width:.7em; height:.7em; border:2px solid var(--muted); border-radius:50% }
-.litter.warn { color:var(--warn); border-color:var(--warn) }
-.litter.warn::before { border-color:var(--warn) }
-.litter.checking { color:var(--ink); border-color:var(--c-diaper) }
-.litter.checking::before { background:var(--c-diaper); border-color:var(--c-diaper); content:"\2713"; font-size:.6em; width:1.2em; height:1.2em; line-height:1.2em; text-align:center; font-weight:700; color:var(--bg) }
-.litter.sending { cursor:default; opacity:.7 }
-.litter.ro { cursor:default; color:var(--muted) }
 .food-chart svg { display:block; width:100%; height:100%; overflow:visible }
 .food-chart .bar { fill:var(--c-feed) }
 .food-chart .bar.sel { fill:#7db8f5 }
@@ -295,24 +294,24 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
    - 日本語の行頭に小さい「ゃ」や「）」が来ないように */
 :root { --ease:cubic-bezier(.22,1,.36,1) }
 body { line-break:strict }
-.tabs button, .p-add, .litter, .sheet button { transition:transform 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease) }
-.tabs button:active, .p-add:active, .litter:active, .sheet button:active { transform:scale(.97) }
+.tabs button, .p-add, .sheet button { transition:transform 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease) }
+.tabs button:active, .p-add:active, .sheet button:active { transform:scale(.97) }
 .task::before, .plant::before { transition:border-color 160ms var(--ease) }
 @media (hover: hover) and (pointer: fine) {
   .tabs button:not([aria-selected="true"]):hover { color:var(--ink-2) }
-  .p-add:hover, .litter:hover, .sheet button:hover { color:var(--ink); border-color:var(--tick) }
+  .p-add:hover, .sheet button:hover { color:var(--ink); border-color:var(--tick) }
   .task:not(.ro):not(.checking):hover::before, .plant:not(.checking):hover::before { border-color:var(--ink-2) }
 }
 @media (pointer: coarse) {
-  .p-add, .litter, .tabs button { position:relative }
-  .p-add::after, .litter::after, .tabs button::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
+  .p-add, .tabs button { position:relative }
+  .p-add::after, .tabs button::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
   .sheet button, .sheet input, .sheet select { min-height:44px }
 }
 .settings:not([hidden]) .sheet { animation:sheet-in 300ms var(--ease) }
 @keyframes sheet-in { from { opacity:0; transform:translateY(8px) } }
 @media (prefers-reduced-motion: reduce) {
   .settings:not([hidden]) .sheet { animation:sheet-fade 160ms var(--ease) }
-  .tabs button:active, .p-add:active, .litter:active, .sheet button:active { transform:none }
+  .tabs button:active, .p-add:active, .sheet button:active { transform:none }
 }
 @keyframes sheet-fade { from { opacity:0 } }
 @media (prefers-reduced-motion: reduce) { .screen, .gear { transition:none } }
@@ -323,7 +322,7 @@ body { line-break:strict }
   <header>
     <div class="clock" id="clock">--:--</div>
     <nav class="tabs" role="tablist" aria-label="表示の切り替え">
-      <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1">ダッシュボード</button>
+      <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1" aria-label="ダッシュボード" title="ダッシュボード"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
       <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">こども</button>
       <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
       <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
@@ -364,6 +363,7 @@ body { line-break:strict }
       </div>
     </div></section>
   </main>
+  <div class="bath" id="bath"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 6.5 3.5a1.5 1.5 0 0 0-1-.5C4.683 3 4 3.683 4 4.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><line x1="10" x2="8" y1="5" y2="7"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="7" x2="7" y1="19" y2="21"/><line x1="17" x2="17" y1="19" y2="21"/></svg><span class="bath-t">お風呂</span><span class="bath-v" id="bath-v">—</span><span class="bath-s" id="bath-s"></span></div>
 
   </div>
 
@@ -403,7 +403,7 @@ body { line-break:strict }
       <ul class="p-list" id="cat-later"></ul>
     </section>
     <section class="panel p-food" aria-labelledby="h-food">
-      <h2 class="p-title" id="h-food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/></svg><span id="food-title">食べたフードの量</span><button type="button" class="litter" id="litter" hidden></button><span class="p-count" id="food-sum"></span></h2>
+      <h2 class="p-title" id="h-food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/></svg><span id="food-title">食べたフードの量</span><span class="p-count" id="food-sum"></span></h2>
       <div class="food-chart" id="food-chart"></div>
     </section>
   </div>
@@ -567,7 +567,11 @@ function derive(json, now){
     diaper: { n:changes.filter(function(c){ return c.start >= from; }).length }
   };
 
-  return { feed:feed, sleep:sleep, diaper:diaper, total:total };
+  // お風呂: 種類の名前に Bath を含む記録（いちばん新しいもの）
+  var bath = null;
+  for (var bi = recs.length - 1; bi >= 0; bi--) if (/bath/i.test(recs[bi].type || '')){ bath = { t:recs[bi].t }; break; }
+
+  return { feed:feed, sleep:sleep, diaper:diaper, total:total, bath:bath };
 }
 // 「24時間で 8回・480ml」。数字は太く
 function totalHTML(parts){ return '24時間で ' + parts.map(function(p){ return '<b>' + p + '</b>'; }).join('・'); }
@@ -923,71 +927,7 @@ function renderCare(c, now){
   fitList(dueList, 'plant'); fitList(laterList, 'plant');
   if (c.focus){ var f = $('#' + c.view).querySelector('[data-key="' + cssEsc(c.focus) + '"]'); if (f) f.focus(); }
 }
-function renderPlants(now){ renderCare(care.plants, now); renderCare(care.cats, now); renderFood(now); renderLitter(now); }
-
-/* ---------- 猫のトイレ掃除（cat-litter.md）。「トイレ 1/2・9時間前」。押すといまの時刻を1行足す ---------- */
-// 左は今日（0時から）の回数で、目標は1日2回。右は最後の掃除からの時間。12時間を過ぎたら黄色
-var litter = null, litterPend = null, LITTER_GOAL = 2, LITTER_WARN = 12 * HOUR;
-function litterMs(s){ var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(s); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : null; }
-function agoShort(ms){
-  if (ms < HOUR) return Math.max(0, Math.floor(ms / MIN)) + '分前';
-  if (ms < 48 * HOUR) return Math.floor(ms / HOUR) + '時間前';
-  return Math.floor(ms / (24 * HOUR)) + '日前';
-}
-function renderLitter(now){
-  var b = $('#litter'), cls = 'litter', txt;
-  // 読めないときは、トイレのボタンは出さない（グラフのほうに理由が出る）
-  if (!litter || (mode !== 'server' && !isDemo)){ b.hidden = true; return; }
-  b.hidden = false;
-  if (litter.error){
-    b.className = 'litter ro'; b.removeAttribute('aria-pressed');
-    b.textContent = litter.error.code === 'tasks_not_found' ? 'トイレ cat-litter.md がありません' : 'トイレ 読み込めません';
-    return;
-  }
-  var times = (((litter.cats || [])[0] || {}).times || []).map(litterMs).filter(function(t){ return t != null; });
-  if (litterPend) times.push(litterPend.at); // 押したぶんを先に数える
-  if (!times.length) txt = 'トイレ 記録なし';
-  else {
-    var last = Math.max.apply(null, times), today = dayStart(now);
-    var n = times.filter(function(t){ return t >= today; }).length;
-    txt = 'トイレ ' + n + '/' + LITTER_GOAL + '・' + agoShort(now - last);
-    if (!litterPend && now - last > LITTER_WARN) cls += ' warn';
-  }
-  if (litterPend) cls += ' checking' + (litterPend.state === 'send' ? ' sending' : '') + (now - litterPend.at < POP_MS ? ' pop' : '');
-  b.className = cls;
-  b.textContent = txt;
-  b.setAttribute('aria-label', txt + (litterPend ? '（記録します。もう一度押すと取り消し）' : '（押すと、いまトイレ掃除したことにします）'));
-}
-function toggleLitter(){
-  var b = $('#litter');
-  if (b.classList.contains('ro')) return;
-  if (litterPend && litterPend.state === 'send') return;
-  if (litterPend){ clearTimeout(litterPend.timer); litterPend = null; render(); return; } // 4秒以内なら取り消し
-  litterPend = { state:'wait', at:Date.now(), timer:setTimeout(commitLitter, 4000) };
-  render(); setTimeout(render, POP_MS);
-}
-function commitLitter(){
-  if (!litterPend) return;
-  litterPend.state = 'send'; render();
-  function finish(msg){ litterPend = null; if (msg) showCareMsg(care.cats, msg); render(); }
-  if (isDemo){
-    var t = new Date(litterPend.at), c = (litter.cats || [])[0];
-    if (c) c.times.push(t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()));
-    return finish('');
-  }
-  fetch('api/litter', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'add' }) })
-    .then(function(res){
-      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
-      return res.json().then(function(j){
-        if (j && j.litter) litter = j.litter; // 読み直した記録で置き換える
-        var code = j && j.error && j.error.code;
-        if (!res.ok) throw new Error(code === 'tasks_not_found' ? 'cat-litter.md が見つかりません（LITTER_GITHUB_PATH）' : TASK_WRITE_ERR[code] || ERR[code] || 'トイレ掃除を記録できませんでした（' + res.status + '）');
-      });
-    })
-    .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
-}
-$('#litter').addEventListener('click', function(e){ e.stopPropagation(); toggleLitter(); });
+function renderPlants(now){ renderCare(care.plants, now); renderCare(care.cats, now); renderFood(now); }
 
 /* ---------- 猫の食べたフードの量（cat-food.md。Claude Duet が書く。ボードは読むだけ） ---------- */
 // 直近14日を棒グラフに。記録のない日は棒なし。平均は点線、いちばん新しい日の量を棒の上に出す。
@@ -1268,9 +1208,19 @@ function render(){
   if (v.diaper) timer('diaper', 'おむつ', v.diaper.t, v.diaper.interval, '次');
   else setCard('diaper', { title:'おむつ', sub:none, total:tot.diaper });
 
+  renderBath(now, v.bath);
+
   // ダッシュボード（隠れているあいだは「ほか○件」の計算だけ飛ばす）
   renderTasks(now, v); renderDay(now); renderWeather(now);
   renderPlants(now);
+}
+
+// お風呂: 今日（0時から）入ったら「今日は済み 18:30」、まだなら「今日はまだ」と前回。フィードは24時間分なので、それより前はわからない
+function renderBath(now, b){
+  var el = $('#bath'), done = !!(b && b.t >= dayStart(now));
+  el.classList.toggle('done', done);
+  $('#bath-v').textContent = !data ? '—' : done ? '今日は済み' : '今日はまだ';
+  $('#bath-s').textContent = !data ? '' : done ? hm(b.t) : b ? '前回 きのう ' + hm(b.t) : '24時間以内の記録なし';
 }
 
 /* ---------- 取得（2分ごと。失敗したら間隔をのばす） ---------- */
@@ -1296,7 +1246,7 @@ function fail(e){
 }
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); litter = demoLitter(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   // Cloudflare 版の /api/data を読む。JSON が返らないところ（ローカルなど）では表示できない（?demo ならデモ）
   fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
     .then(function(res){
@@ -1313,7 +1263,6 @@ function poll(){
         care.plants.data = j.plants || null;
         care.cats.data = j.cats || null;
         food = j.food || null;
-        litter = j.litter || null;
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
         var p = j.piyolog || {};
@@ -1339,6 +1288,8 @@ function demoFeed(){
     if (t + gap < now) recs.push({ type:'WakeUp', datetime:iso(t + gap - 8 * MIN) });
     t += gap;
   }
+  var bt = new Date(now); bt.setDate(bt.getDate() - (bt.getHours() < 19 ? 1 : 0)); bt.setHours(18, 30, 0, 0);
+  if (now - bt.getTime() < 24 * HOUR) recs.push({ type:'Bath', datetime:iso(bt.getTime()) });
   recs.sort(function(a, b){ return Date.parse(a.datetime) - Date.parse(b.datetime); });
   return { schema_version:1, generated_at:iso(now), range:{ from:iso(now - 24 * HOUR), to:iso(now) }, records:recs };
 }
@@ -1386,18 +1337,12 @@ function demoCats(){
   function at(dayOff, h, m){ var d = new Date(t + dayOff * 86400000 + (h * 60 + m) * MIN); return { last:d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), time:pad2(d.getHours()) + ':' + pad2(d.getMinutes()) }; }
   function it(name, every, unit, when, line){ var o = { name:name, every:every, unit:unit, last:null, time:null, group:'ハチ', line:line }; if (when){ o.last = when.last; o.time = when.time; } return o; }
   return { demo:true, items:[
-    it('自動給餌器にフードを追加', null, null, at(-3, 8, 10), 1),
+    it('自動給餌器にフードを追加', 3, 'd', at(-3, 8, 10), 1),
     it('水換え', 1, 'd', at(0, 7, 40), 3),
     it('ピュアクリスタルの水換え', 7, 'd', at(-8, 9, 0), 4),
     it('ピュアクリスタルのフィルター交換', 30, 'd', at(-12, 9, 0), 5),
     it('トイレ掃除', 12, 'h', at(0, 6, 30), 6)
   ] };
-}
-// 架空のトイレ掃除。きのう2回、今日の朝1回
-function demoLitter(){
-  var t = new Date(), y = new Date(t.getTime() - 86400000);
-  function st(d, h, m){ return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(h) + ':' + pad2(m); }
-  return { cats:[{ name:'ハチ', times:[st(y, 8, 0), st(y, 21, 30), st(t, 7, 50)] }] };
 }
 // 架空の量。今日と5日前は記録なし
 function demoFood(){
@@ -1461,7 +1406,7 @@ document.addEventListener('keydown', function(e){
   }
   // 植物・猫では上下で選ぶ（今やる → これから の順）
   if ((view === 'plants' || view === 'cats') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-' + view + ' .plant, #v-' + view + ' .litter:not([hidden])'));
+    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-' + view + ' .plant'));
     if (prow.length){
       e.preventDefault();
       var pat = prow.indexOf(document.activeElement);
@@ -1471,7 +1416,7 @@ document.addEventListener('keydown', function(e){
     }
   }
   var a = document.activeElement;
-  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add' || a.id === 'litter')));
+  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add')));
 });
 // 大きさが変わったら「ほか○件」を数え直す
 var resizeTimer = null;
