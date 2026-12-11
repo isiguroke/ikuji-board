@@ -119,7 +119,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 .p-title { margin:0 0 .55em; display:flex; align-items:center; gap:.45em; font-size:.85em; font-weight:700; color:var(--ink-2); white-space:nowrap }
 .p-title svg { width:1.1em; height:1.1em; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .p-count { margin-left:auto; font-family:var(--f-num); font-weight:600; color:var(--muted) }
-.p-list { list-style:none; margin:0; padding:0; flex:1; min-height:0; overflow:hidden }
+.p-list { list-style:none; margin:0 -.4em; padding:0 .4em; flex:1; min-height:0; overflow:hidden } /* 左右のゆとりは、丸がふくらむ・行がはずむときに欠けないように */
 .p-list > li { border-top:1px solid var(--line) }
 .p-list > li:first-child, .p-list > .group, .p-list > .group + li, .p-list > .more { border-top:0 }
 .msg-line { color:var(--muted); font-size:.85em }
@@ -139,10 +139,6 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 /* タップで完了: 4秒のあいだは取り消せる（もう一度タップ）。そのあと GitHub に書き込む */
 .task { cursor:pointer; border-radius:.3em; -webkit-tap-highlight-color:transparent }
 .task:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
-.task.checking::before { background:var(--c-diaper); border-color:var(--c-diaper) }
-.task.checking .task-text { text-decoration:line-through; color:var(--muted) }
-.task.checking .task-due { color:var(--ink-2) }
-.task.sending { cursor:default; opacity:.6 }
 /* こども（ぴよログ）の行は押せない（記録はぴよログで）。ねこ・植物は1行にまとめ、押すとそのタブへ */
 .task.ro { cursor:default }
 .task-tag { flex:none; font-weight:700 }
@@ -165,9 +161,30 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 .plant.late .plant-when { color:var(--over) }
 .p-later .plant-name { color:var(--ink-2) }
 .plant:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
-.plant.checking::before { background:var(--c-feed); border-color:var(--c-feed) }
-.plant.checking .plant-name { color:var(--muted) }
-.plant.checking .plant-when { color:var(--c-feed) }
+/* 済みにしたとき: 丸がはずんでチェックが入り、紙吹雪が出る（文字は出さない。4秒のうちにもう一度押すと取り消し）。4秒たつと「ぽん」と消える */
+/* タスク・ねこ・植物で同じ見た目（緑の丸にチェック、名前は薄くして線を引く） */
+.task.checking::before, .plant.checking::before { background:var(--c-diaper); border-color:var(--c-diaper); content:"\2713"; font-size:.6em; width:1.25em; height:1.25em; line-height:1.25em; text-align:center; font-weight:900; color:var(--bg) }
+.task.checking .task-text, .plant.checking .plant-name { text-decoration:line-through; color:var(--muted) }
+.task.pop::before, .plant.pop::before { animation:check-pop .45s cubic-bezier(.3,1.6,.5,1) }
+@keyframes check-pop { 0% { transform:scale(.4) } 60% { transform:scale(1.35) } 100% { transform:scale(1) } }
+/* 消えるとき: 少しふくらんでから、左（丸のほう）へしぼんで消える。左を軸にするので左端は欠けない */
+.task.leaving, .plant.leaving { pointer-events:none; transform-origin:0 50%; animation:popout .5s ease-in forwards }
+@keyframes popout {
+  0% { transform:none; opacity:1; max-height:4em }
+  30% { transform:scale(1.05); opacity:1; max-height:4em }
+  70% { transform:scale(.3); opacity:0; max-height:4em; padding-top:.42em; padding-bottom:.42em }
+  100% { transform:scale(.3); opacity:0; max-height:0; padding-top:0; padding-bottom:0; border-top-width:0 }
+}
+/* 押したとき: 丸の位置から4色の紙吹雪がはじける */
+.burst { position:fixed; width:0; height:0; pointer-events:none; z-index:50 }
+.burst i { position:absolute; left:-.22em; top:-.22em; width:.44em; height:.44em; border-radius:50%; background:var(--c); animation:burst .75s cubic-bezier(.15,.7,.3,1) forwards }
+.burst i:nth-child(3n) { border-radius:.1em; width:.36em; height:.5em }
+@keyframes burst { 0% { transform:translate(0,0) scale(1); opacity:1 } 100% { transform:translate(var(--x), var(--y)) scale(.3) rotate(200deg); opacity:0 } }
+@media (prefers-reduced-motion: reduce) {
+  .burst { display:none }
+  .pop::before { animation:none }
+  .task.leaving, .plant.leaving { animation-duration:.01s }
+}
 .plant.sending { cursor:default; opacity:.6 }
 /* 猫: 下にフードの量の棒グラフ（直近14日）。リストは上の2つ */
 #v-cats { grid-template-areas:"due later" "food food"; grid-template-rows:minmax(0,1fr) auto }
@@ -718,8 +735,8 @@ function renderTasks(now, v){
       else label = md(due) + '（' + WD[new Date(due).getDay()] + '）';
     }
     var key = taskKey(it), p = pend[key];
-    if (p){ cls += ' checking' + (p.state === 'send' ? ' sending' : ''); label = p.state === 'send' ? '保存中…' : 'タップで取り消し'; }
-    var el = addLi(list, cls, [['task-text', it.text], ['task-due', label]]);
+    if (p){ cls += doneCls(p, Date.now()); if (/ gone/.test(cls)) return; }
+    var el = addLi(list, cls, [['task-text', it.text], ['task-due', p ? '' : label]]);
     el.setAttribute('data-key', key);
     el.tabIndex = 0;
     el.setAttribute('role', 'button');
@@ -728,6 +745,34 @@ function renderTasks(now, v){
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
   done();
 }
+
+/* ---------- 済みにしたときの演出 ---------- */
+// 消える動きは CSS の .leaving（0.5秒）
+var LEAVE_MS = 520, POP_MS = 700;
+// 押した直後（POP_MS 以内）だけはじける。送り始めてから LEAVE_MS は消える動き、そのあとは出さない
+function doneCls(p, now){
+  if (p.state === 'send') return now - p.sentAt < LEAVE_MS ? ' checking leaving' : ' gone';
+  return ' checking' + (now - p.at < POP_MS ? ' pop' : '');
+}
+function burstAt(el){
+  if (!el || !el.getBoundingClientRect) return;
+  var r = el.getBoundingClientRect(), fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+  var b = document.createElement('div'); b.className = 'burst';
+  b.style.left = (r.left + fs * .4) + 'px'; b.style.top = (r.top + r.height / 2) + 'px'; b.style.fontSize = fs + 'px';
+  var colors = ['var(--c-feed)', 'var(--c-sleep)', 'var(--c-diaper)', 'var(--warn)'];
+  for (var i = 0; i < 14; i++){
+    var a = (i / 14) * Math.PI * 2 + Math.random() * .4, d = fs * (1.6 + Math.random() * 1.4), dot = document.createElement('i');
+    dot.style.setProperty('--x', Math.round(Math.cos(a) * d) + 'px');
+    dot.style.setProperty('--y', Math.round(Math.sin(a) * d) + 'px');
+    dot.style.setProperty('--c', colors[i % colors.length]);
+    b.appendChild(dot);
+  }
+  document.body.appendChild(b);
+  setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); }, 900);
+}
+function burstKey(box, key){ burstAt(box.querySelector('[data-key="' + cssEsc(key) + '"]')); }
+// 消える動きを見せてから終える（速く返ってきても LEAVE_MS は待つ）
+function afterLeave(p, fn){ var w = LEAVE_MS - (Date.now() - p.sentAt); if (w > 0) setTimeout(fn, w); else fn(); }
 
 /* ---------- タスクを完了にする ---------- */
 var pend = {}, taskMsg = '', taskMsgTimer = null, focusKey = '';
@@ -745,14 +790,15 @@ function toggleTask(key){
   if (p){ clearTimeout(p.timer); delete pend[key]; render(); return; } // 4秒以内なら取り消し
   var it = ((tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0];
   if (!it) return;
-  pend[key] = { state:'wait', line:it.line, text:it.text, timer:setTimeout(function(){ commitTask(key); }, 4000) };
-  render();
+  pend[key] = { state:'wait', at:Date.now(), line:it.line, text:it.text, timer:setTimeout(function(){ commitTask(key); }, 4000) };
+  render(); setTimeout(render, POP_MS);
+  burstKey($('#task-list'), key);
 }
 function commitTask(key){
   var p = pend[key];
   if (!p) return;
-  p.state = 'send'; render();
-  function finish(msg){ delete pend[key]; if (msg) showTaskMsg(msg); render(); }
+  p.state = 'send'; p.sentAt = Date.now(); render();
+  function finish(msg){ afterLeave(p, function(){ delete pend[key]; if (msg) showTaskMsg(msg); render(); }); }
   if (isDemo){
     tasks.items = tasks.items.filter(function(x){ return taskKey(x) !== key; }); tasks.done = (tasks.done || 0) + 1;
     return finish('');
@@ -902,12 +948,12 @@ function renderCare(c, now){
     rows.forEach(function(r){
       if (r.p.group !== group){ group = r.p.group; if (group && !c.noGroup) addLi(list, 'group', group); }
       var cls = 'plant' + (r.s.due ? (r.s.late > 0 ? ' late' : ' today') : ''), label = r.s.label;      var key = careKey(r.p), pd = c.pend[key];
-      if (pd){ cls += ' checking' + (pd.state === 'send' ? ' sending' : ''); label = pd.state === 'send' ? '保存中…' : c.checking; }
-      var el = addLi(list, cls, [['plant-name', r.p.name], ['plant-when', label]]);
+      if (pd){ cls += doneCls(pd, Date.now()); if (/ gone/.test(cls)) return; }
+      var el = addLi(list, cls, [['plant-name', r.p.name], ['plant-when', pd ? '' : label]]);
       el.setAttribute('data-key', key);
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', r.p.name + '、' + label + (pd ? '' : c.hint));
+      el.setAttribute('aria-label', r.p.name + '、' + (pd ? c.checking : label + c.hint));
     });
   }
   draw(dueList, due);
@@ -1010,14 +1056,15 @@ function toggleCare(c, key){
   if (pd){ clearTimeout(pd.timer); delete c.pend[key]; render(); return; }
   var p = ((c.data && c.data.items) || []).filter(function(x){ return careKey(x) === key; })[0];
   if (!p) return;
-  c.pend[key] = { state:'wait', line:p.line, name:p.name, timer:setTimeout(function(){ commitCare(c, key); }, 4000) };
-  render();
+  c.pend[key] = { state:'wait', at:Date.now(), line:p.line, name:p.name, timer:setTimeout(function(){ commitCare(c, key); }, 4000) };
+  render(); setTimeout(render, POP_MS);
+  burstKey($('#' + c.view), key);
 }
 function commitCare(c, key){
   var pd = c.pend[key];
   if (!pd) return;
-  pd.state = 'send'; render();
-  function finish(msg){ delete c.pend[key]; if (msg) showCareMsg(c, msg); render(); }
+  pd.state = 'send'; pd.sentAt = Date.now(); render();
+  function finish(msg){ afterLeave(pd, function(){ delete c.pend[key]; if (msg) showCareMsg(c, msg); render(); }); }
   if (isDemo){
     var t = new Date();
     c.data.items.forEach(function(x){ if (careKey(x) === key){ x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); if (c.kind === 'cats') x.time = pad2(t.getHours()) + ':' + pad2(t.getMinutes()); } });
