@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#121211">
-<title>育児ボード</title>
+<title>ダッシュボード</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500..800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
 <style>
@@ -143,6 +143,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 .task.checking .task-text { text-decoration:line-through; color:var(--muted) }
 .task.checking .task-due { color:var(--ink-2) }
 .task.sending { cursor:default; opacity:.6 }
+/* こども（ぴよログ）の行は押せない（記録はぴよログで）。ねこ・植物は1行にまとめ、押すとそのタブへ */
+.task.ro { cursor:default }
+.task-tag { flex:none; font-weight:700 }
+.task.sum .task-text { color:var(--ink-2) }
 .task-msg { color:var(--over); font-size:.8em; padding-bottom:.4em }
 /* タスクの追加: 見出しの右の「＋ 追加」から開く */
 .p-add { flex:none; font:inherit; font-size:.95em; font-weight:700; color:var(--ink-2); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.15em .6em; margin-left:.3em; cursor:pointer; -webkit-tap-highlight-color:transparent }
@@ -165,7 +169,21 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 .plant.checking .plant-name { color:var(--muted) }
 .plant.checking .plant-when { color:var(--c-feed) }
 .plant.sending { cursor:default; opacity:.6 }
-
+/* 猫: 下にフードの量の棒グラフ（直近14日）。リストは上の2つ */
+#v-cats { grid-template-areas:"due later" "food food"; grid-template-rows:minmax(0,1fr) auto }
+#v-cats .p-due { grid-area:due } #v-cats .p-later { grid-area:later } #v-cats .p-food { grid-area:food }
+.food-chart { height:max(130px, 26vh); position:relative }
+.food-chart svg { display:block; width:100%; height:100%; overflow:visible }
+.food-chart .bar { fill:var(--c-feed) }
+.food-chart .bar.sel { fill:#7db8f5 }
+.food-chart .grid { stroke:var(--line); stroke-width:1 }
+.food-chart .avg { stroke:var(--ink-2); stroke-width:1.5; stroke-dasharray:6 4; fill:none }
+.food-chart text { fill:var(--ink-2); font-family:var(--f-num); font-size:12px }
+.food-chart text.val { fill:var(--ink); font-weight:700 }
+.food-chart text.x { fill:var(--muted) }
+.food-chart text.x.today { fill:var(--ink-2); font-weight:700 }
+.food-chart .hit { fill:transparent; cursor:pointer }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap }
 /* 今日の予定（全件） */
 .day { display:flex; align-items:baseline; gap:.8em; padding:.38em 0; line-height:1.35 }
 .day-time { flex:none; min-width:4.3em; font-family:var(--f-num); font-weight:600; font-variant-numeric:tabular-nums; color:var(--ink-2) }
@@ -243,6 +261,9 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
   .p-agenda { max-height:30vh }
   .plants { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
   .p-due { max-height:55vh }
+  #v-cats { grid-template-areas:"due" "later" "food"; grid-template-rows:auto minmax(0,1fr) auto }
+  #v-cats .p-due { max-height:34vh }
+  .food-chart { height:max(130px, 20vh) }
 }
 
 /* container query 非対応の古いブラウザ向けの近似 */
@@ -268,8 +289,9 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
   <header>
     <div class="clock" id="clock">--:--</div>
     <nav class="tabs" role="tablist" aria-label="表示の切り替え">
-      <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">育児</button>
       <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1">ダッシュボード</button>
+      <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">こども</button>
+      <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
       <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
     </nav>
     <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
@@ -338,6 +360,21 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <section class="panel p-later" aria-labelledby="h-plant-later">
       <h2 class="p-title" id="h-plant-later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 13c0-4 3-7 7-7 0 4-3 7-7 7zM12 15c0-3-2.5-5.5-6-5.5 0 3 2.5 5.5 6 5.5z"/></svg>これから<span class="p-count" id="plant-later-count"></span></h2>
       <ul class="p-list" id="plant-later"></ul>
+    </section>
+  </div>
+
+  <div class="view plants" id="v-cats" role="tabpanel" aria-labelledby="tab-cats" hidden>
+    <section class="panel p-due" aria-labelledby="h-cat-due">
+      <h2 class="p-title" id="h-cat-due"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9l-1-6 4 3h8l4-3-1 6v9z"/><path d="M9.5 13.5h.01M14.5 13.5h.01"/></svg>いまやる<span class="p-count" id="cat-due-count"></span></h2>
+      <ul class="p-list" id="cat-due"></ul>
+    </section>
+    <section class="panel p-later" aria-labelledby="h-cat-later">
+      <h2 class="p-title" id="h-cat-later"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>これから<span class="p-count" id="cat-later-count"></span></h2>
+      <ul class="p-list" id="cat-later"></ul>
+    </section>
+    <section class="panel p-food" aria-labelledby="h-food">
+      <h2 class="p-title" id="h-food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/></svg><span id="food-title">食べたフードの量</span><span class="p-count" id="food-sum"></span></h2>
+      <div class="food-chart" id="food-chart"></div>
     </section>
   </div>
 
@@ -555,8 +592,7 @@ var data = null, lastOk = 0, lastErr = null, isDemo = false;
 var mode = null, cal = null, serverBirthday = '';
 // ダッシュボード用: tasks = GitHub の Markdown から読んだタスク、weather = Open-Meteo の天気（どちらも Cloudflare 版だけ）
 var tasks = null, weather = null;
-// 植物タブ用: GitHub の plants.md から読んだ植物（Cloudflare 版だけ）
-var plants = null;
+// 植物・猫のタブで読んだ内容は、下の care.plants.data / care.cats.data に入れる（Cloudflare 版だけ）
 function birthday(){ return lsGet(BKEY) || serverBirthday; }
 
 /* ---------- 予定 ---------- */
@@ -617,18 +653,59 @@ var TASK_ERR = { tasks_not_found:'タスクのファイルが見つかりませ�
 function ymdDay(s){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null; }
 function md(t){ var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }
 
-function renderTasks(now){
+// こども（ぴよログ）・ねこ・植物の「いまやる」を、タスクの上に出す。
+// こどもは「そろそろ」「過ぎた」ものだけで、押せない（記録はぴよログで）。
+// ねこ・植物は1つ1行にまとめ（遅れている順に名前を並べる）、押すとそのタブに移る。済みにするのはタブの中で
+function extraTasks(v, now){
+  var rows = [];
+  function kid(name, o, warnOnly){
+    if (!o) return;
+    var due = o.t + o.interval, left = due - now;
+    if (left > 20 * MIN) return;
+    rows.push({ group:'こども', name:name, cls: left < 0 ? 'overdue' : 'today', label: left < 0 ? hm(due) + ' を過ぎた' : 'そろそろ（' + hm(due) + '）' });
+  }
+  if (v){ kid('ミルク', v.feed); if (v.sleep && !v.sleep.asleep) kid('ねんね', v.sleep); kid('おむつ', v.diaper); }
+  [['cats', 'ねこ'], ['plants', '植物']].forEach(function(g){
+    var c = care[g[0]];
+    if (!c.data || c.data.error) return;
+    var due = [];
+    (c.data.items || []).forEach(function(p, i){ var st = careState(p, now); if (st.due) due.push({ p:p, s:st, i:i }); });
+    if (!due.length) return;
+    due.sort(function(a, b){ return b.s.sort - a.s.sort || a.i - b.i; });
+    var late = due.some(function(r){ return r.s.late > 0; });
+    rows.push({ group:'ねこ・植物', tag:g[1], name:due.map(function(r){ return r.p.name; }).join('・'),
+      cls: late ? 'overdue' : 'today', label: due.length + c.unit, view:g[0] });
+  });
+  return rows;
+}
+function renderTasks(now, v){
   var list = $('#task-list'), count = $('#task-count');
   list.textContent = ''; count.textContent = '';
+  var extra = extraTasks(v, now), group = null;
+  if (taskMsg) addLi(list, 'task-msg', taskMsg);
+  extra.forEach(function(r){
+    if (r.group !== group){ group = r.group; addLi(list, 'group', group); }
+    var el = addLi(list, 'task ' + r.cls + (r.view ? ' sum' : ' ro'), [['task-tag', r.tag], ['task-text', r.name], ['task-due', r.label]]);
+    if (!r.view) return;
+    el.setAttribute('data-key', 'view\t' + r.view);
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', r.tag + 'のいまやること ' + r.label + '：' + r.name + '（押すと' + r.tag + 'のタブを開きます）');
+  });
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
   $('#task-add').hidden = !!(why || tasks.error);
-  if (why){ addLi(list, 'msg-line', why); return; }
-  if (tasks.error){ addLi(list, 'msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return; }
+  function done(){
+    fitList(list, 'task');
+    if (focusKey){ var f = list.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f) f.focus(); }
+  }
+  if (why){ if (!extra.length) addLi(list, 'msg-line', why); return done(); }
+  if (tasks.error){ addLi(list, 'msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
   var items = tasks.items || [];
-  count.textContent = items.length ? items.length + '件' : '';
-  if (!items.length){ addLi(list, 'msg-line', 'やることはありません' + (tasks.done ? '（完了 ' + tasks.done + '件）' : '')); return; }
-  if (taskMsg) addLi(list, 'task-msg', taskMsg);
-  var today = dayStart(now), group = null;
+  count.textContent = items.length + extra.length ? (items.length + extra.length) + '件' : '';
+  if (!items.length){ if (!extra.length) addLi(list, 'msg-line', 'やることはありません' + (tasks.done ? '（完了 ' + tasks.done + '件）' : '')); return done(); }
+  var today = dayStart(now);
+  // タスクの最初の見出しがないときも、上に こども などがあれば「タスク」と区切る
+  if (extra.length && !items[0].group){ addLi(list, 'group', 'タスク'); group = ''; }
   items.forEach(function(it){
     // グループ名はファイルの「##」見出し。最初のグループに名前がなければ出さない
     if (it.group !== group){ group = it.group; if (group) addLi(list, 'group', group); }
@@ -648,9 +725,8 @@ function renderTasks(now){
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', it.text + (p ? '（完了にします。もう一度押すと取り消し）' : '（押すと完了）'));
   });
-  fitList(list, 'task');
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
-  if (focusKey){ var f = list.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f) f.focus(); }
+  done();
 }
 
 /* ---------- タスクを完了にする ---------- */
@@ -692,13 +768,18 @@ function commitTask(key){
     })
     .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
 }
+function pressTask(key){
+  if (!key) return;
+  var m = /^view\t(\w+)$/.exec(key);
+  if (m){ focusKey = ''; setView(m[1], true); var t = $('#tab-' + m[1]); if (t) t.focus(); } else toggleTask(key);
+}
 $('#task-list').addEventListener('click', function(e){
   var li = e.target.closest && e.target.closest('.task');
-  if (li) toggleTask(li.getAttribute('data-key'));
+  if (li) pressTask(li.getAttribute('data-key'));
 });
 $('#task-list').addEventListener('keydown', function(e){
   var li = e.target.closest && e.target.closest('.task');
-  if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); toggleTask(li.getAttribute('data-key')); }
+  if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); pressTask(li.getAttribute('data-key')); }
 });
 $('#task-list').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; });
 $('#task-list').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list')) focusKey = ''; }, 0); });
@@ -752,109 +833,218 @@ $('#add-form').addEventListener('submit', function(e){
     .then(function(){ done(''); }, function(e){ done(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
 });
 
-/* ---------- 植物の水やり ---------- */
-// 最後にあげた日（📅）＋ 何日おき（💧）が今日以前なら「今日あげる」。📅がなければ今日あげる
-var plantPend = {}, plantMsg = '', plantMsgTimer = null, plantFocus = '';
-function plantKey(p){ return p.line + '\t' + p.name; }
-function plantDue(p, today){
-  if (!p.last) return { late:0, due:today };
-  var l = ymdDay(p.last);
-  if (l == null || !p.every) return null; // 何日おきか書いていない
-  var d = new Date(l); d.setDate(d.getDate() + p.every);
-  var due = d.getTime();
-  return { late:Math.round((today - due) / 86400000), due:due };
+/* ---------- 植物の水やり・猫の世話（どちらも同じしくみ） ---------- */
+// 1件 = { name, every, unit:'d'|'h'|null, last:'YYYY-MM-DD'|null, time:'HH:MM'|null, group, line }
+// 最後にした日（📅）＋間隔（💧N / 🔁N日 / 🔁N時間）が今以前なら「今やる」側に出す。📅がなければ今やる。
+// 間隔のないもの（自動給餌器のフード追加など）は「これから」側に、前回からどれだけたったかだけを出す。
+var care = {
+  plants: { id:'plant', view:'v-plants', api:'api/plants', file:'plants.md', env:'PLANTS_GITHUB_PATH', unit:'鉢', noun:'植物',
+    emptyDue:'今日あげる植物はありません', emptyFile:'plants.md に植物がありません',
+    checking:'水やり済みに（タップで取り消し）', hint:'（押すと今日水やりしたことにします）' },
+  cats: { id:'cat', view:'v-cats', api:'api/cats', file:'cats.md', env:'CATS_GITHUB_PATH', unit:'件', noun:'猫の世話',
+    emptyDue:'いまやることはありません', emptyFile:'cats.md に世話がありません',
+    checking:'済みに（タップで取り消し）', hint:'（押すと、いまやったことにします）', noGroup:true } // 猫はハチだけなので見出し（猫の名前）は出さない
+};
+Object.keys(care).forEach(function(k){ var c = care[k]; c.kind = k; c.data = null; c.pend = {}; c.msg = ''; c.msgTimer = null; c.focus = ''; });
+function careKey(p){ return p.line + '\t' + p.name; }
+function careLast(p){ var d = ymdDay(p.last); if (d == null) return null; if (p.time){ var m = /^(\d{2}):(\d{2})$/.exec(p.time); if (m) d += +m[1] * HOUR + +m[2] * MIN; } return d; }
+function addDay(t, n){ var d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
+// いつごろの記録か: 「3時間前（8:30）」「2日前（12/9）」
+function agoText(p, last, now){
+  if (p.time){ var h = Math.floor((now - last) / HOUR); if (h < 1) return Math.max(0, Math.floor((now - last) / MIN)) + '分前（' + p.time + '）'; if (h < 24) return h + '時間前（' + p.time + '）'; }
+  var days = Math.round((dayStart(now) - dayStart(last)) / 86400000);
+  return days <= 0 ? '今日' + (p.time ? ' ' + p.time : '') : days === 1 ? 'きのう' + (p.time ? ' ' + p.time : '') : days + '日前（' + md(last) + '）';
 }
-function renderPlants(now){
-  var dueList = $('#plant-due'), laterList = $('#plant-later');
+// 今やるか・表示の言葉・並べる順のための数
+function careState(p, now){
+  var today = dayStart(now), last = careLast(p);
+  if (!p.every) return { due:false, free:true, sort:1e15, label: last != null ? '前回 ' + agoText(p, last, now) : '記録なし' };
+  if (last == null) return { due:true, late:0, sort:1e15, label: p.unit === 'h' ? '今' : '今日' }; // 📅がなければ今やる
+  // 今日すでにやったものは「済 8:30」を前に付ける
+  var done = p.time && dayStart(last) === today ? '済 ' + p.time + '・' : '';
+  if (p.unit === 'h'){
+    var dueAt = last + p.every * HOUR, lateMs = now - dueAt;
+    if (lateMs >= 0) return { due:true, late:lateMs >= HOUR ? 1 : 0, sort:lateMs, label: lateMs >= HOUR ? Math.floor(lateMs / HOUR) + '時間遅れ' : '今' };
+    var left = -lateMs;
+    return { due:false, sort:dueAt, label: done + 'あと' + (left >= HOUR ? Math.floor(left / HOUR) + '時間' : Math.ceil(left / MIN) + '分') + '（' + hm(dueAt) + '）' };
+  }
+  var dueDay = addDay(dayStart(last), p.every), late = Math.round((today - dueDay) / 86400000);
+  if (late >= 0) return { due:true, late:late, sort:late * 86400000, label: late > 0 ? late + '日遅れ' : '今日' };
+  return { due:false, sort:dueDay, label: done + (late === -1 ? 'あした' : 'あと' + (-late) + '日（' + md(dueDay) + '）') };
+}
+function renderCare(c, now){
+  var dueList = $('#' + c.id + '-due'), laterList = $('#' + c.id + '-later');
   dueList.textContent = ''; laterList.textContent = '';
-  $('#plant-due-count').textContent = ''; $('#plant-later-count').textContent = '';
-  var why = unavailable(plants, 'TASKS_GITHUB_REPO');
+  $('#' + c.id + '-due-count').textContent = ''; $('#' + c.id + '-later-count').textContent = '';
+  var why = unavailable(c.data, 'TASKS_GITHUB_REPO');
   if (why){ addLi(dueList, 'msg-line', why); return; }
-  if (plants.error){ addLi(dueList, 'msg-line', PLANT_ERR[plants.error.code] || TASK_ERR[plants.error.code] || '植物を読み込めません'); return; }
-  var today = dayStart(now), groups = [], due = [], later = [];
-  (plants.items || []).forEach(function(p, i){
+  if (c.data.error){
+    var code = c.data.error.code;
+    addLi(dueList, 'msg-line', code === 'tasks_not_found' ? c.file + ' が見つかりません（' + c.env + '）' : TASK_ERR[code] || c.noun + 'を読み込めません');
+    return;
+  }
+  var groups = [], due = [], later = [];
+  (c.data.items || []).forEach(function(p, i){
     if (groups.indexOf(p.group) < 0) groups.push(p.group);
-    var d = plantDue(p, today), row = { p:p, d:d, i:i };
-    if (d && d.late >= 0) due.push(row); else later.push(row);
+    var row = { p:p, s:careState(p, now), i:i };
+    (row.s.due ? due : later).push(row);
   });
-  // 置き場所（見出し）ごと。今日あげるは遅れている順、これからは近い順
+  // 見出し（置き場所・猫の名前）ごと。今やるほうは遅れている順、これからは近い順
   function gi(r){ return groups.indexOf(r.p.group); }
-  due.sort(function(a, b){ return gi(a) - gi(b) || b.d.late - a.d.late || a.i - b.i; });
-  later.sort(function(a, b){ return gi(a) - gi(b) || (a.d ? a.d.due : 1e15) - (b.d ? b.d.due : 1e15) || a.i - b.i; });
-  $('#plant-due-count').textContent = due.length ? due.length + '鉢' : '';
-  $('#plant-later-count').textContent = later.length ? later.length + '鉢' : '';
-  if (plantMsg) addLi(dueList, 'task-msg', plantMsg);
-  if (!due.length) addLi(dueList, 'msg-line', (plants.items || []).length ? '今日あげる植物はありません' : 'plants.md に植物がありません');
-  function draw(list, rows, isDue){
+  due.sort(function(a, b){ return gi(a) - gi(b) || b.s.sort - a.s.sort || a.i - b.i; });
+  later.sort(function(a, b){ return gi(a) - gi(b) || a.s.sort - b.s.sort || a.i - b.i; });
+  $('#' + c.id + '-due-count').textContent = due.length ? due.length + c.unit : '';
+  $('#' + c.id + '-later-count').textContent = later.length ? later.length + c.unit : '';
+  if (c.msg) addLi(dueList, 'task-msg', c.msg);
+  if (!due.length) addLi(dueList, 'msg-line', (c.data.items || []).length ? c.emptyDue : c.emptyFile);
+  function draw(list, rows){
     var group = null;
     rows.forEach(function(r){
-      if (r.p.group !== group){ group = r.p.group; if (group) addLi(list, 'group', group); }
-      var cls = 'plant', label;
-      if (isDue){ cls += r.d.late > 0 ? ' late' : ' today'; label = r.d.late > 0 ? r.d.late + '日遅れ' : '今日'; }
-      else if (!r.d) label = '💧の日数なし';
-      else { var left = -r.d.late; label = left === 1 ? 'あした' : 'あと' + left + '日（' + md(r.d.due) + '）'; }
-      var key = plantKey(r.p), pd = plantPend[key];
-      if (pd){ cls += ' checking' + (pd.state === 'send' ? ' sending' : ''); label = pd.state === 'send' ? '保存中…' : '水やり済みに（タップで取り消し）'; }
+      if (r.p.group !== group){ group = r.p.group; if (group && !c.noGroup) addLi(list, 'group', group); }
+      var cls = 'plant' + (r.s.due ? (r.s.late > 0 ? ' late' : ' today') : ''), label = r.s.label;      var key = careKey(r.p), pd = c.pend[key];
+      if (pd){ cls += ' checking' + (pd.state === 'send' ? ' sending' : ''); label = pd.state === 'send' ? '保存中…' : c.checking; }
       var el = addLi(list, cls, [['plant-name', r.p.name], ['plant-when', label]]);
       el.setAttribute('data-key', key);
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', r.p.name + '、' + label + (pd ? '' : '（押すと今日水やりしたことにします）'));
+      el.setAttribute('aria-label', r.p.name + '、' + label + (pd ? '' : c.hint));
     });
   }
-  draw(dueList, due, true);
-  draw(laterList, later, false);
+  draw(dueList, due);
+  draw(laterList, later);
   if (!later.length) addLi(laterList, 'msg-line', 'ありません');
   fitList(dueList, 'plant'); fitList(laterList, 'plant');
-  if (plantFocus){ var f = $('#v-plants').querySelector('[data-key="' + cssEsc(plantFocus) + '"]'); if (f) f.focus(); }
+  if (c.focus){ var f = $('#' + c.view).querySelector('[data-key="' + cssEsc(c.focus) + '"]'); if (f) f.focus(); }
 }
-var PLANT_ERR = { tasks_not_found:'plants.md が見つかりません（PLANTS_GITHUB_PATH）', conflict:'plants.md が書き換えられていたので、読み直しました' };
-function showPlantMsg(m){
-  plantMsg = m; clearTimeout(plantMsgTimer);
-  plantMsgTimer = setTimeout(function(){ plantMsg = ''; render(); }, 10000);
+function renderPlants(now){ renderCare(care.plants, now); renderCare(care.cats, now); renderFood(now); }
+
+/* ---------- 猫の食べたフードの量（cat-food.md。Claude Duet が書く。ボードは読むだけ） ---------- */
+// 直近14日を棒グラフに。記録のない日は棒なし。平均は点線、いちばん新しい日の量を棒の上に出す。
+// 棒（日）を押すと、見出しの右にその日の量を出す（テレビ・iPhone では hover がないため）。
+var food = null, foodSel = '', FOOD_DAYS = 14;
+function ymdOf(t){ var d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function svgEl(name, attrs, text){
+  var el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (var k in attrs) if (attrs.hasOwnProperty(k)) el.setAttribute(k, attrs[k]);
+  if (text != null) el.textContent = text;
+  return el;
 }
-// 押してから4秒は取り消せる。そのあと GitHub の plants.md のその行の📅を今日にする
-function togglePlant(key){
-  var pd = plantPend[key];
+function renderFood(now){
+  var box = $('#food-chart'), sum = $('#food-sum'), title = $('#food-title');
+  box.textContent = ''; sum.textContent = ''; title.textContent = '食べたフードの量';
+  var why = unavailable(food, 'TASKS_GITHUB_REPO');
+  function msg(t){ var p = document.createElement('p'); p.className = 'msg-line'; p.style.margin = '0'; p.textContent = t; box.appendChild(p); }
+  if (why){ msg(why); return; }
+  if (food.error){ msg(food.error.code === 'tasks_not_found' ? 'cat-food.md が見つかりません（FOOD_GITHUB_PATH）' : 'フードの量を読み込めません'); return; }
+  var cat = (food.cats || [])[0];
+  // 直近14日（今日まで）
+  var today = dayStart(now), slots = [], byDate = {};
+  ((cat && cat.days) || []).forEach(function(d){ byDate[d.date] = d.g; });
+  for (var i = FOOD_DAYS - 1; i >= 0; i--){ var t = addDay(today, -i), k = ymdOf(t); slots.push({ t:t, date:k, g:byDate.hasOwnProperty(k) ? byDate[k] : null }); }
+  var vals = slots.filter(function(s){ return s.g != null; });
+  if (!vals.length){ msg('直近14日の記録がありません（Claude Duet が cat-food.md に1日1行足します）'); return; }
+  var avg = vals.reduce(function(a, s){ return a + s.g; }, 0) / vals.length;
+  var sel = slots.filter(function(s){ return s.date === foodSel; })[0];
+  sum.textContent = sel ? md(sel.t) + '（' + WD[new Date(sel.t).getDay()] + '） ' + (sel.g != null ? sel.g + 'g' : '記録なし')
+    : '14日の平均 ' + Math.round(avg) + 'g';
+
+  // 大きさは実際の箱から測る（テレビと iPhone で文字の大きさをそろえる）
+  var W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  var fs = Math.max(11, Math.round(parseFloat(getComputedStyle(box).fontSize) * .62));
+  var max = Math.max.apply(null, vals.map(function(s){ return s.g; }));
+  var step = [5, 10, 20, 25, 50, 100, 200, 500].filter(function(s){ return max / s <= 4; })[0] || 1000;
+  var top = Math.ceil(max * 1.15 / step) * step;
+  var padL = fs * 3, padR = fs * 4.6, padT = fs * 1.6, padB = fs * 1.8;
+  var pw = W - padL - padR, ph = H - padT - padB, slot = pw / FOOD_DAYS, bw = Math.min(24, slot * .6);
+  function y(v){ return padT + ph - v / top * ph; }
+  var svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, role:'img', 'aria-label':title.textContent + '、直近14日の棒グラフ。' + sum.textContent });
+  svg.style.fontSize = fs + 'px';
+  // 目盛り（0・中間・上）
+  for (var v = 0; v <= top; v += step){
+    svg.appendChild(svgEl('line', { 'class':'grid', x1:padL, x2:W - padR, y1:y(v), y2:y(v) }));
+    svg.appendChild(svgEl('text', { x:padL - fs * .4, y:y(v) + fs * .35, 'text-anchor':'end', style:'font-size:' + fs + 'px' }, String(v)));
+  }
+  var lastIdx = -1;
+  slots.forEach(function(s, i){ if (s.g != null) lastIdx = i; });
+  slots.forEach(function(s, i){
+    var cx = padL + slot * (i + .5);
+    if (s.g != null && s.g > 0){
+      // 上だけ 4px 丸める
+      var x0 = cx - bw / 2, y0 = y(s.g), yb = y(0), r = Math.min(4, bw / 2, yb - y0);
+      svg.appendChild(svgEl('path', { 'class':'bar' + (s.date === foodSel ? ' sel' : ''),
+        d:'M' + x0 + ' ' + yb + 'V' + (y0 + r) + 'Q' + x0 + ' ' + y0 + ' ' + (x0 + r) + ' ' + y0 + 'H' + (x0 + bw - r) + 'Q' + (x0 + bw) + ' ' + y0 + ' ' + (x0 + bw) + ' ' + (y0 + r) + 'V' + yb + 'Z' }));
+    }
+    // いちばん新しい記録の量（選んだ日があればその日）だけを棒の上に
+    if (s.g != null && (sel ? s === sel : i === lastIdx)) svg.appendChild(svgEl('text', { 'class':'val', x:cx, y:y(s.g) - fs * .45, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, s.g + 'g'));
+    // 日付（月が変わる日と最初の日は 12/1 の形）。幅が狭ければ今日から1日おきに、日だけ
+    var d = new Date(s.t), narrow = slot < fs * 2.6, lab = !narrow && (i === 0 || d.getDate() === 1) ? md(s.t) : String(d.getDate());
+    if (!narrow || (FOOD_DAYS - 1 - i) % 2 === 0) svg.appendChild(svgEl('text',{ 'class':'x' + (i === FOOD_DAYS - 1 ? ' today' : ''), x:cx, y:H - fs * .4, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, lab));
+    var hit = svgEl('rect', { 'class':'hit', x:cx - slot / 2, y:padT, width:slot, height:ph + padB, 'data-date':s.date });
+    hit.appendChild(svgEl('title', {}, md(s.t) + ' ' + (s.g != null ? s.g + 'g' : '記録なし')));
+    svg.appendChild(hit);
+  });
+  // 平均の点線（棒の上に重ね、右端に名前と数）
+  svg.appendChild(svgEl('line', { 'class':'avg', x1:padL, x2:W - padR, y1:y(avg), y2:y(avg) }));
+  svg.appendChild(svgEl('text', { x:W - padR + fs * .4, y:y(avg) + fs * .35, style:'font-size:' + fs + 'px' }, '平均 ' + Math.round(avg) + 'g'));
+  box.appendChild(svg);
+  // 読み上げ用の表
+  var tb = document.createElement('table'); tb.className = 'sr-only';
+  tb.innerHTML = '<caption>' + title.textContent + '（直近14日）</caption><tr><th>日付</th><th>量</th></tr>';
+  slots.forEach(function(s){ var tr = document.createElement('tr'); [md(s.t), s.g != null ? s.g + 'g' : '記録なし'].forEach(function(c){ var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }); tb.appendChild(tr); });
+  box.appendChild(tb);
+}
+$('#food-chart').addEventListener('click', function(e){
+  var d = e.target.getAttribute && e.target.getAttribute('data-date');
+  if (!d) return;
+  foodSel = foodSel === d ? '' : d; render();
+});
+function showCareMsg(c, m){
+  c.msg = m; clearTimeout(c.msgTimer);
+  c.msgTimer = setTimeout(function(){ c.msg = ''; render(); }, 10000);
+}
+// 押してから4秒は取り消せる。そのあと GitHub のファイルのその行の📅を今日（猫はいまの日時）にする
+function toggleCare(c, key){
+  var pd = c.pend[key];
   if (pd && pd.state === 'send') return;
-  if (pd){ clearTimeout(pd.timer); delete plantPend[key]; render(); return; }
-  var p = ((plants && plants.items) || []).filter(function(x){ return plantKey(x) === key; })[0];
+  if (pd){ clearTimeout(pd.timer); delete c.pend[key]; render(); return; }
+  var p = ((c.data && c.data.items) || []).filter(function(x){ return careKey(x) === key; })[0];
   if (!p) return;
-  plantPend[key] = { state:'wait', line:p.line, name:p.name, timer:setTimeout(function(){ commitPlant(key); }, 4000) };
+  c.pend[key] = { state:'wait', line:p.line, name:p.name, timer:setTimeout(function(){ commitCare(c, key); }, 4000) };
   render();
 }
-function commitPlant(key){
-  var pd = plantPend[key];
+function commitCare(c, key){
+  var pd = c.pend[key];
   if (!pd) return;
   pd.state = 'send'; render();
-  function finish(msg){ delete plantPend[key]; if (msg) showPlantMsg(msg); render(); }
+  function finish(msg){ delete c.pend[key]; if (msg) showCareMsg(c, msg); render(); }
   if (isDemo){
     var t = new Date();
-    plants.items.forEach(function(x){ if (plantKey(x) === key) x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); });
+    c.data.items.forEach(function(x){ if (careKey(x) === key){ x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); if (c.kind === 'cats') x.time = pad2(t.getHours()) + ':' + pad2(t.getMinutes()); } });
     return finish('');
   }
-  fetch('api/plants', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'water', line:pd.line, name:pd.name }) })
+  fetch(c.api, { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:pd.line, name:pd.name }) })
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
-        if (j && j.plants) plants = j.plants; // 読み直した植物で置き換える
+        if (j && j[c.kind]) c.data = j[c.kind]; // 読み直した内容で置き換える
         var code = j && j.error && j.error.code;
-        if (!res.ok) throw new Error(PLANT_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
+        if (!res.ok) throw new Error(code === 'conflict' ? c.file + ' が書き換えられていたので、読み直しました' : TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
       });
     })
     .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
 }
-$('#v-plants').addEventListener('click', function(e){
-  var li = e.target.closest && e.target.closest('.plant');
-  if (li) togglePlant(li.getAttribute('data-key'));
+Object.keys(care).forEach(function(k){
+  var c = care[k], box = $('#' + c.view);
+  box.addEventListener('click', function(e){ var li = e.target.closest && e.target.closest('.plant'); if (li) toggleCare(c, li.getAttribute('data-key')); });
+  box.addEventListener('keydown', function(e){
+    var li = e.target.closest && e.target.closest('.plant');
+    if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); toggleCare(c, li.getAttribute('data-key')); }
+  });
+  box.addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.plant'); c.focus = li ? li.getAttribute('data-key') : ''; });
+  box.addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#' + c.view)) c.focus = ''; }, 0); });
 });
-$('#v-plants').addEventListener('keydown', function(e){
-  var li = e.target.closest && e.target.closest('.plant');
-  if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); togglePlant(li.getAttribute('data-key')); }
-});
-$('#v-plants').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.plant'); plantFocus = li ? li.getAttribute('data-key') : ''; });
-$('#v-plants').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#v-plants')) plantFocus = ''; }, 0); });
 
 function renderDay(now){
   var list = $('#day-list'), count = $('#day-count');
@@ -946,7 +1136,7 @@ $('#weather').addEventListener('wheel', function(e){
 }, { passive:false });
 
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
-var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['board', 'dash', 'plants'];
+var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants'];
 function setView(v, save){
   view = VIEWS.indexOf(v) >= 0 ? v : 'board';
   VIEWS.forEach(function(name){
@@ -961,7 +1151,7 @@ function setView(v, save){
 Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
   b.addEventListener('click', function(){ setView(b.getAttribute('data-view'), true); });
 });
-// URL の #board / #dash / #plants で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
+// URL の #board / #dash / #plants / #cats で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
 function viewFromHash(){ var h = location.hash.slice(1); return VIEWS.indexOf(h) >= 0 ? h : ''; }
 window.addEventListener('hashchange', function(){ var h = viewFromHash(); if (h) setView(h, true); });
 
@@ -1008,7 +1198,7 @@ function render(){
 
   renderAgenda(now);
   // ダッシュボード（隠れているあいだは「ほか○件」の計算だけ飛ばす）
-  renderTasks(now); renderDay(now); renderWeather(now);
+  renderTasks(now, v); renderDay(now); renderWeather(now);
   renderPlants(now);
 }
 
@@ -1035,7 +1225,7 @@ function fail(e){
 }
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!plants || !plants.demo) plants = demoPlants(); weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   if (mode === 'direct') return pollDirect();
   // まず Cloudflare 版の /api/data を試す。JSON が返らなければ（GitHub Pages やローカル）直接読む版に切り替える
   fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
@@ -1051,7 +1241,9 @@ function poll(){
         if (!res.ok) throw new Error(feedError(j && j.error && j.error.code, res.status));
         cal = j.calendar || null;
         tasks = j.tasks || null;
-        plants = j.plants || null;
+        care.plants.data = j.plants || null;
+        care.cats.data = j.cats || null;
+        food = j.food || null;
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
         var p = j.piyolog || {};
@@ -1069,7 +1261,7 @@ function poll(){
     });
 }
 function pollDirect(){
-  cal = null; tasks = null; plants = null; weather = null; // 直接読む版には予定・タスク・植物・天気がない
+  cal = null; tasks = null; care.plants.data = null; care.cats.data = null; food = null; weather = null; // 直接読む版には予定・タスク・植物・猫・天気がない
   var url = store.get();
   if (!url){ data = null; lastErr = 'データフィードURLが未設定です'; render(); openSettings(); return; }
   fetch(url, { credentials:'omit', referrerPolicy:'no-referrer' })
@@ -1141,6 +1333,24 @@ function demoPlants(){
     { name:'ホワイトセージ', every:7, last:ymd(-1), group:'外', line:8 }
   ] };
 }
+function demoCats(){
+  var now = new Date(), t = dayStart(now.getTime());
+  function at(dayOff, h, m){ var d = new Date(t + dayOff * 86400000 + (h * 60 + m) * MIN); return { last:d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), time:pad2(d.getHours()) + ':' + pad2(d.getMinutes()) }; }
+  function it(name, every, unit, when, line){ var o = { name:name, every:every, unit:unit, last:null, time:null, group:'ハチ', line:line }; if (when){ o.last = when.last; o.time = when.time; } return o; }
+  return { demo:true, items:[
+    it('自動給餌器にフードを追加', null, null, at(-3, 8, 10), 1),
+    it('水換え', 1, 'd', at(0, 7, 40), 3),
+    it('ピュアウォーターの水換え', 7, 'd', at(-8, 9, 0), 4),
+    it('ピュアウォーターのフィルター交換', 30, 'd', at(-12, 9, 0), 5),
+    it('トイレ掃除', 12, 'h', at(0, 6, 30), 6)
+  ] };
+}
+// 架空の量。今日と5日前は記録なし
+function demoFood(){
+  var t = dayStart(Date.now()), g = [44, 47, 42, 46, 0, 45, 48, 43, 41, null, 46, 44, 49, 45], days = [];
+  for (var i = 0; i < 16; i++){ var v = g[(i + 2) % g.length]; if (i >= 2 && v != null && v > 0 && i !== 15) days.push({ date:ymdOf(addDay(t, i - 15)), g:v }); }
+  return { cats:[{ name:'ハチ', days:days }] };
+}
 function demoWeather(){
   var now = Date.now(), h0 = Math.floor(now / HOUR) * HOUR, hours = [];
   var codes = [1, 1, 2, 2, 3, 3, 61, 61, 3, 2, 1, 1];
@@ -1185,7 +1395,7 @@ document.addEventListener('keydown', function(e){
   }
   // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋ 追加」
   if (view === 'dash' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var rows = Array.prototype.slice.call(document.querySelectorAll('#task-list .task'));
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#task-list .task:not(.ro)'));
     if (!$('#task-add').hidden) rows.unshift($('#task-add'));
     if (rows.length){
       e.preventDefault();
@@ -1195,9 +1405,9 @@ document.addEventListener('keydown', function(e){
       return;
     }
   }
-  // 植物では上下で植物を選ぶ（今日あげる → これから の順）
-  if (view === 'plants' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-plants .plant'));
+  // 植物・猫では上下で選ぶ（今やる → これから の順）
+  if ((view === 'plants' || view === 'cats') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-' + view + ' .plant'));
     if (prow.length){
       e.preventDefault();
       var pat = prow.indexOf(document.activeElement);

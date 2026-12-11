@@ -14,6 +14,8 @@
 //   TASKS_GITHUB_BRANCH 読むブランチ（任意。既定はリポジトリの既定ブランチ）
 //   TASKS_GITHUB_TOKEN  非公開リポジトリを読むためのトークン。ボードから書き換えるなら Contents を Read and write に（任意）
 //   PLANTS_GITHUB_PATH  植物の水やりのファイルのパス（任意。既定 plants.md。リポジトリ・ブランチ・トークンはタスクと同じ）
+//   CATS_GITHUB_PATH    猫の世話のファイルのパス（任意。既定 cats.md。リポジトリ・ブランチ・トークンはタスクと同じ）
+//   FOOD_GITHUB_PATH    猫の食べたフードの量のファイルのパス（任意。既定 cat-food.md。読むだけ）
 //   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。Open-Meteo から取得）
 //
 // Cloudflare Access のログインを通ったリクエストかどうかを、ここでも署名付きトークンで確かめる。
@@ -29,16 +31,16 @@ const MAX_TASKS = 100;
 const DAY = 86400000;
 
 // 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
-const memo = { piyolog: null, calendar: null, tasks: null, plants: null, weather: null, certs: null };
+const memo = { piyolog: null, calendar: null, tasks: null, plants: null, cats: null, food: null, weather: null, certs: null };
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
-  const [piyolog, calendar, tasks, plants, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getWeather(env, tz)]);
+  const [piyolog, calendar, tasks, plants, cats, food, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz)]);
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null;
-  return json({ piyolog, calendar, tasks, plants, weather, birthday, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, calendar, tasks, plants, cats, food, weather, birthday, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -114,6 +116,10 @@ async function getCalendar(env, tz) {
 export function tasksConfig(env) { return githubFileConfig(env, env.TASKS_GITHUB_PATH || 'tasks.md'); }
 // 植物の水やりのファイル。タスクと同じリポジトリ・ブランチ・トークンを使う
 export function plantsConfig(env) { return githubFileConfig(env, env.PLANTS_GITHUB_PATH || 'plants.md'); }
+// 猫の世話のファイル。これもタスクと同じリポジトリ
+export function catsConfig(env) { return githubFileConfig(env, env.CATS_GITHUB_PATH || 'cats.md'); }
+// 猫の食べたフードの量のファイル（Claude Duet が書く。ボードは読むだけ）
+export function foodConfig(env) { return githubFileConfig(env, env.FOOD_GITHUB_PATH || 'cat-food.md'); }
 function githubFileConfig(env, filePath) {
   const repo = (env.TASKS_GITHUB_REPO || '').trim();
   if (!repo) return null; // 未設定なら画面に「設定すると出ます」とだけ出す
@@ -134,9 +140,12 @@ export function githubErrorCode(status) {
 export function rememberTasks(value) { memo.tasks = { at: Date.now(), value }; }
 
 export function rememberPlants(value) { memo.plants = { at: Date.now(), value }; }
+export function rememberCats(value) { memo.cats = { at: Date.now(), value }; }
 
 function getTasks(env) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks); }
-function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parsePlants); }
+function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parseCare); }
+function getCats(env) { return getGithubFile(catsConfig(env), 'cats', parseCare); }
+function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood); }
 async function getGithubFile(cfg, key, parse) {
   if (!cfg || cfg.error) return cfg;
   const hit = memo[key];
@@ -153,12 +162,16 @@ async function getGithubFile(cfg, key, parse) {
   return value;
 }
 
-/* ---------- 植物の水やり（同じリポジトリの plants.md） ---------- */
+/* ---------- 植物の水やり（plants.md）と猫の世話（cats.md）。どちらも同じリポジトリ ---------- */
 // 例:
 //   ## 室内
 //   - パキラ 💧21 📅 2026-12-11
-// 1行1鉢。💧は何日おきに水をあげるか、📅は最後にあげた日（なければ「今日あげる」）。見出しは置き場所。
-export function parsePlants(text) {
+//   ## ハチ
+//   - トイレ掃除 🔁12時間 📅 2026-12-11 08:30
+// 1行1つ。💧N / 🔁N日 は何日おきか、🔁N時間 は何時間おきか。📅は最後にした日（時刻つきでもよい。なければ「今やる」）。
+// 間隔の書いていない行は「前回からどれだけたったか」だけを出す。見出しは置き場所・猫の名前。
+// 返す1件: { name, every, unit: 'd' | 'h' | null, last: 'YYYY-MM-DD' | null, time: 'HH:MM' | null, group, line }
+export function parseCare(text) {
   const items = [];
   let group = '', inCode = false;
   const lines = splitLines(text);
@@ -170,25 +183,66 @@ export function parsePlants(text) {
     if (h) { group = plain(h[1]); continue; }
     const m = /^\s*[-*+]\s+(?!\[[ xX]\]\s)(.*)$/.exec(line);
     if (!m) continue;
-    const p = plantParts(m[1]);
+    const p = careParts(m[1]);
     if (p.name && items.length < MAX_TASKS) items.push({ ...p, group, line: i });
   }
   return { items };
 }
-// 1行の中身（「- 」のあと）→ 名前・何日おき・最後にあげた日
-export function plantParts(body) {
-  let every = null, last = null;
-  const e = /💧\s*(\d{1,3})/.exec(body);
-  if (e) { every = +e[1]; body = body.slice(0, e.index) + ' ' + body.slice(e.index + e[0].length); }
-  const d = /📅\s*(\d{4}-\d{2}-\d{2})/.exec(body);
-  if (d) { last = d[1]; body = body.slice(0, d.index) + ' ' + body.slice(d.index + d[0].length); }
-  return { name: plain(body), every, last };
+export const parsePlants = parseCare;
+
+/* ---------- 猫の食べたフードの量（cat-food.md。Claude Duet が1日1行足す） ---------- */
+// 例:
+//   ## ハチ
+//   - 2026-12-11 45g
+// 見出しは猫の名前。1行1日で、日付と量（g）。同じ日が2行あれば後の行を使う。ボードは猫タブのグラフに出すだけで、書き換えない。
+// 返すもの: { cats: [{ name, days: [{ date, g }] }] }（日付の古い順、猫ごとに直近 MAX_FOOD_DAYS 日まで）
+const MAX_FOOD_DAYS = 60;
+export function parseFood(text) {
+  const cats = [];
+  let cur = null, inCode = false;
+  for (const line of splitLines(text)) {
+    if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
+    if (inCode) continue;
+    const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) { cur = { name: plain(h[1]), map: {} }; cats.push(cur); continue; }
+    const m = /^\s*[-*+]\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const body = m[1].replace(/[０-９．ｇ－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)); // 全角の数字・記号を半角に
+    const d = /(\d{4}-\d{2}-\d{2})/.exec(body);
+    const g = /(\d+(?:\.\d+)?)\s*(?:g|グラム)/i.exec(d ? body.replace(d[1], '') : body);
+    if (!d || !g) continue;
+    if (!cur) { cur = { name: '', map: {} }; cats.push(cur); }
+    cur.map[d[1]] = +g[1];
+  }
+  return { cats: cats.map((c) => ({ name: c.name, days: Object.keys(c.map).sort().slice(-MAX_FOOD_DAYS).map((date) => ({ date, g: c.map[date] })) })) };
 }
-// その土地の今日の日付 YYYY-MM-DD
-export function todayIn(tz) {
+// 「📅 YYYY-MM-DD」か「📅 YYYY-MM-DD HH:MM」
+export const CARE_DATE = /📅\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/;
+// 1行の中身（「- 」のあと）→ 名前・間隔・最後にした日時
+export function careParts(body) {
+  let every = null, unit = null, last = null, time = null;
+  const e = /(?:💧\s*(\d{1,3})|🔁\s*(\d{1,3})\s*(日|時間|d|h)?)/.exec(body);
+  if (e) {
+    every = +(e[1] || e[2]);
+    unit = e[3] === '時間' || e[3] === 'h' ? 'h' : 'd';
+    if (!every) { every = null; unit = null; }
+    body = body.slice(0, e.index) + ' ' + body.slice(e.index + e[0].length);
+  }
+  const d = CARE_DATE.exec(body);
+  if (d) {
+    last = d[1];
+    if (d[2] && +d[2] < 24 && +d[3] < 60) time = d[2].padStart(2, '0') + ':' + d[3];
+    body = body.slice(0, d.index) + ' ' + body.slice(d.index + d[0].length);
+  }
+  return { name: plain(body), every, unit, last, time };
+}
+// その土地の今日の日付 YYYY-MM-DD と、いまの時刻 HH:MM
+export function nowIn(tz) {
   const d = new Date(wallClock(Date.now(), tz));
-  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+  const p = (n) => String(n).padStart(2, '0');
+  return { date: d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()), time: p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) };
 }
+export function todayIn(tz) { return nowIn(tz).date; }
 
 export function parseTasks(text) {
   const items = [];
