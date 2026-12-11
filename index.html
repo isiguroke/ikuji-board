@@ -27,12 +27,22 @@
 * { box-sizing:border-box }
 html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--f-jp); overflow:hidden; -webkit-text-size-adjust:100% }
 
-.screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; grid-auto-rows:auto; /* 4行目（知らせ）は出ているときだけ */ row-gap:calc(var(--pad) * .5);
+.screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); grid-auto-rows:auto; /* 3行目（知らせ）は出ているときだけ */ row-gap:calc(var(--pad) * .5);
   padding:calc(var(--pad) * .7 + env(safe-area-inset-top,0px)) calc(var(--pad) + env(safe-area-inset-right,0px)) calc(var(--pad) * .6 + env(safe-area-inset-bottom,0px)) calc(var(--pad) + env(safe-area-inset-left,0px));
   transition:transform 1s ease }
 .night .screen { filter:brightness(.7) }
 
-header { display:flex; align-items:baseline; justify-content:space-between; gap:1em; font-size:clamp(14px, min(2vw, 3.2vh), 36px); color:var(--ink-2) }
+/* 見出しの行: 時計（左）・タブ（まんなか）・日付（右） */
+header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline; gap:1em; font-size:clamp(14px, min(2vw, 3.2vh), 36px); color:var(--ink-2) }
+.clock { justify-self:start }
+.date { justify-self:end }
+.tabs { align-self:center; display:flex; gap:.2em; padding:.18em; border:1px solid var(--line); border-radius:999px; font-size:.8em }
+.tabs button { font:inherit; font-weight:700; color:var(--muted); background:transparent; border:0; border-radius:999px; padding:.3em 1em; cursor:pointer; white-space:nowrap }
+.tabs button[aria-selected="true"] { color:var(--ink); background:var(--line) }
+
+/* 切り替える2つの画面 */
+.view { min-height:0; min-width:0; display:grid; grid-template-rows:minmax(0,1fr); grid-auto-rows:auto; /* 育児の2行目（予定）は出ているときだけ */ row-gap:calc(var(--pad) * .5) }
+.view[hidden] { display:none }
 .clock { font-family:var(--f-num); font-weight:700; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:proportional-nums; letter-spacing:-.01em }
 .clock .colon { margin:0 -.03em; position:relative; top:-.05em } /* Manrope のコロンは左右が広く低めなので、詰めて数字の中央に上げる */
 .date { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.15em .6em; min-width:0 }
@@ -100,6 +110,63 @@ header { display:flex; align-items:baseline; justify-content:space-between; gap:
 .ev-title { overflow:hidden; text-overflow:ellipsis; min-width:0 }
 .ev-more, .ev-none { color:var(--muted); font-size:.85em; flex:none }
 
+/* ダッシュボード: 左にタスク、右に天気と今日の予定 */
+.dash { font-size:clamp(14px, min(1.9vw, 3.1vh), 34px); grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); grid-template-areas:"tasks weather" "tasks agenda"; gap:calc(var(--pad) * .5) calc(var(--pad) * .6) }
+.p-tasks { grid-area:tasks }
+.p-weather { grid-area:weather }
+.p-agenda { grid-area:agenda }
+.panel { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--face); border-radius:calc(var(--pad) * .35); padding:calc(var(--pad) * .5) calc(var(--pad) * .65); overflow:hidden }
+.p-title { margin:0 0 .55em; display:flex; align-items:center; gap:.45em; font-size:.85em; font-weight:700; color:var(--ink-2); white-space:nowrap }
+.p-title svg { width:1.1em; height:1.1em; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.p-count { margin-left:auto; font-family:var(--f-num); font-weight:600; color:var(--muted) }
+.p-list { list-style:none; margin:0; padding:0; flex:1; min-height:0; overflow:hidden }
+.p-list > li { border-top:1px solid var(--line) }
+.p-list > li:first-child, .p-list > .group, .p-list > .group + li, .p-list > .more { border-top:0 }
+.msg-line { color:var(--muted); font-size:.85em }
+.more { color:var(--muted); font-size:.8em; padding-top:.45em }
+
+/* タスク: 見出しはグループ名。期限が今日なら黄色、過ぎていたら赤 */
+.group { font-size:.7em; font-weight:700; letter-spacing:.04em; color:var(--muted); padding:.9em 0 .15em }
+.group:first-child { padding-top:0 }
+.task { display:flex; align-items:center; gap:.6em; padding:.42em 0; line-height:1.35 }
+.task::before { content:""; flex:none; width:.75em; height:.75em; border:2px solid var(--muted); border-radius:50% }
+.task-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.task-due { flex:none; font-family:var(--f-num); font-size:.78em; font-weight:600; color:var(--ink-2) }
+.task.today::before { border-color:var(--warn) }
+.task.today .task-due { color:var(--warn) }
+.task.overdue::before { border-color:var(--over) }
+.task.overdue .task-due { color:var(--over) }
+
+/* 今日の予定（全件） */
+.day { display:flex; align-items:baseline; gap:.8em; padding:.38em 0; line-height:1.35 }
+.day-time { flex:none; min-width:4.3em; font-family:var(--f-num); font-weight:600; font-variant-numeric:tabular-nums; color:var(--ink-2) }
+.day.now .day-time { color:var(--c-feed) }
+.day-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+
+/* 天気 */
+.wx-ico { fill:none; stroke:var(--ink-2); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none }
+.wx-ico .cl { fill:var(--face) }
+.wx-ico.k-sun, .wx-ico .sun, .wx-ico.k-thunder .bolt { stroke:var(--warn) }
+.wx-ico.k-moon { stroke:var(--c-sleep) }
+.wx-ico.k-rain .drop, .wx-ico.k-snow .drop { stroke:var(--c-feed) }
+.wx-ico.k-snow .drop { stroke:var(--ink); stroke-width:2.6 }
+.wx-now { display:flex; align-items:center; gap:.6em; min-width:0 }
+.wx-now .wx-ico { width:3.2em; height:3.2em }
+.wx-temp { font-family:var(--f-num); font-weight:800; font-size:2.9em; line-height:1; letter-spacing:-.02em }
+.wx-temp small { font-size:.45em; font-weight:700; color:var(--ink-2); vertical-align:.8em; margin-left:.05em }
+.wx-meta { min-width:0; display:flex; flex-direction:column; gap:.15em }
+.wx-word { font-weight:700 }
+.wx-range { font-family:var(--f-num); font-size:.85em; color:var(--ink-2); white-space:nowrap }
+.hi { color:var(--over) } .lo { color:var(--c-feed) }
+.wx-hours { list-style:none; margin:.8em 0 0; padding:.6em 0 0; border-top:1px solid var(--line); display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); text-align:center }
+.wx-hours li { display:flex; flex-direction:column; align-items:center; gap:.1em; font-family:var(--f-num); font-variant-numeric:tabular-nums }
+.wx-hours .wx-ico { width:1.6em; height:1.6em }
+.wx-h { font-size:.75em; color:var(--muted) }
+.wx-t { font-weight:700 }
+.wx-p { font-size:.72em; color:var(--c-feed); min-height:1.3em }
+.wx-tmr { margin-top:.6em; padding-top:.55em; border-top:1px solid var(--line); display:flex; align-items:center; gap:.5em; font-size:.85em; color:var(--ink-2); white-space:nowrap; overflow:hidden }
+.wx-tmr .wx-ico { width:1.4em; height:1.4em }
+
 footer { font-size:var(--small) }
 .notice { color:var(--warn) }
 .notice.quiet { color:var(--muted) }
@@ -135,6 +202,11 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
   .ev-list { flex-direction:column }
   .ev { flex:none }
   .cal-ico { align-self:flex-start; margin-top:.15em }
+  /* タブは時計と日付の下の行に */
+  header { grid-template-columns:auto 1fr }
+  .tabs { grid-column:1 / -1; grid-row:2; justify-self:center }
+  .dash { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-template-areas:"weather" "agenda" "tasks" }
+  .p-agenda { max-height:30vh }
 }
 
 /* container query 非対応の古いブラウザ向けの近似 */
@@ -159,9 +231,14 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
 <div class="screen" id="screen">
   <header>
     <div class="clock" id="clock">--:--</div>
+    <nav class="tabs" role="tablist" aria-label="表示の切り替え">
+      <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">育児</button>
+      <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1">ダッシュボード</button>
+    </nav>
     <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
 
+  <div class="view" id="v-board" role="tabpanel" aria-labelledby="tab-board">
   <main class="cards">
     <section class="card" id="c-feed"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
@@ -199,6 +276,22 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <svg class="cal-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
     <ul class="ev-list" id="ev-list"></ul>
   </section>
+  </div>
+
+  <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
+    <section class="panel p-tasks" aria-labelledby="h-tasks">
+      <h2 class="p-title" id="h-tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.8-5"/></svg>タスク<span class="p-count" id="task-count"></span></h2>
+      <ul class="p-list" id="task-list"></ul>
+    </section>
+    <section class="panel p-weather" aria-labelledby="h-weather">
+      <h2 class="p-title" id="h-weather"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>天気</h2>
+      <div id="weather"></div>
+    </section>
+    <section class="panel p-agenda" aria-labelledby="h-agenda">
+      <h2 class="p-title" id="h-agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>今日の予定<span class="p-count" id="day-count"></span></h2>
+      <ul class="p-list" id="day-list"></ul>
+    </section>
+  </div>
 
   <footer><div class="notice" id="notice" hidden></div></footer>
 </div>
@@ -209,7 +302,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
   <form class="sheet" id="settings-form" autocomplete="off">
     <h2>設定</h2>
     <p id="direct-help">ぴよログアプリの「設定 → データフィード」で作ったURLを貼り付けてください。URLはこの端末のブラウザにだけ保存されます。</p>
-    <p id="server-help" hidden>ぴよログのフィードURLとカレンダーは、Cloudflare 側の設定から読み込んでいます。変えるときは Cloudflare の環境変数を変更してください。</p>
+    <p id="server-help" hidden>ぴよログのフィードURL・カレンダー・タスク・天気の場所は、Cloudflare 側の設定から読み込んでいます。変えるときは Cloudflare の環境変数を変更してください。</p>
     <label for="feed-url" id="feed-label">データフィードURL
       <input type="text" id="feed-url" inputmode="url" spellcheck="false" placeholder="https://feed.piyolog.com/v1/feed/24h/…">
     </label>
@@ -392,6 +485,8 @@ function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval 
 var data = null, lastOk = 0, lastErr = null, isDemo = false;
 // 読み込み先: 'server' = Cloudflare の /api/data（ログインして見る版）、'direct' = この端末に保存したフィードURLを直接読む版
 var mode = null, cal = null, serverBirthday = '';
+// ダッシュボード用: tasks = GitHub の Markdown から読んだタスク、weather = Open-Meteo の天気（どちらも Cloudflare 版だけ）
+var tasks = null, weather = null;
 function birthday(){ return lsGet(BKEY) || serverBirthday; }
 
 /* ---------- 予定 ---------- */
@@ -418,6 +513,159 @@ function renderAgenda(now){
   });
   if (evs.length > MAXN) li('ev-more', 'ほか' + (evs.length - MAXN) + '件');
 }
+
+/* ---------- ダッシュボード ---------- */
+function addLi(list, cls, parts){
+  var el = document.createElement('li'); el.className = cls;
+  if (typeof parts === 'string') el.textContent = parts;
+  else parts.forEach(function(p){ if (!p[1]) return; var s = document.createElement('span'); s.className = p[0]; s.textContent = p[1]; el.appendChild(s); });
+  list.appendChild(el); return el;
+}
+// 入りきらない分を後ろから消して「ほか○件」にする（cls の付いた行だけを数える）
+function fitList(list, cls){
+  if (!list.offsetParent || list.scrollHeight <= list.clientHeight + 1) return;
+  var more = addLi(list, 'more', 'ほか0件'), n = 0;
+  while (list.scrollHeight > list.clientHeight + 1 && more.previousElementSibling){
+    var el = more.previousElementSibling;
+    if (el.classList.contains(cls)) n++;
+    list.removeChild(el);
+    // 中身のなくなったグループ名も消す
+    while (more.previousElementSibling && more.previousElementSibling.classList.contains('group')) list.removeChild(more.previousElementSibling);
+    more.textContent = 'ほか' + n + '件';
+  }
+}
+// まだ使えないときの一言: Cloudflare 版でない、設定がない、読み込み中
+function unavailable(v, envName){
+  if (isDemo) return v ? '' : '読み込み中…';
+  if (mode === 'direct') return 'Cloudflare 版で表示できます';
+  if (mode !== 'server') return '読み込み中…';
+  if (!v) return 'Cloudflare に ' + envName + ' を設定すると出ます';
+  return '';
+}
+var TASK_ERR = { tasks_not_found:'タスクのファイルが見つかりません（TASKS_GITHUB_PATH）', tasks_forbidden:'リポジトリを読めません（TASKS_GITHUB_TOKEN）',
+  bad_repo:'TASKS_GITHUB_REPO は owner/repo の形で入れてください', bad_path:'TASKS_GITHUB_PATH の形が違います' };
+function ymdDay(s){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null; }
+function md(t){ var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }
+
+function renderTasks(now){
+  var list = $('#task-list'), count = $('#task-count');
+  list.textContent = ''; count.textContent = '';
+  var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
+  if (why){ addLi(list, 'msg-line', why); return; }
+  if (tasks.error){ addLi(list, 'msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return; }
+  var items = tasks.items || [];
+  count.textContent = items.length ? items.length + '件' : '';
+  if (!items.length){ addLi(list, 'msg-line', 'やることはありません' + (tasks.done ? '（完了 ' + tasks.done + '件）' : '')); return; }
+  var today = dayStart(now), group = null;
+  items.forEach(function(it){
+    // グループ名はファイルの「##」見出し。最初のグループに名前がなければ出さない
+    if (it.group !== group){ group = it.group; if (group) addLi(list, 'group', group); }
+    var due = ymdDay(it.due), cls = 'task', label = '';
+    if (due != null){
+      var diff = Math.round((due - today) / 86400000);
+      if (diff < 0){ cls += ' overdue'; label = md(due) + ' 期限切れ'; }
+      else if (diff === 0){ cls += ' today'; label = '今日まで'; }
+      else if (diff === 1) label = 'あしたまで';
+      else label = md(due) + '（' + WD[new Date(due).getDay()] + '）';
+    }
+    addLi(list, cls, [['task-text', it.text], ['task-due', label]]);
+  });
+  fitList(list, 'task');
+}
+
+function renderDay(now){
+  var list = $('#day-list'), count = $('#day-count');
+  list.textContent = ''; count.textContent = '';
+  var why = unavailable(cal, 'CALENDAR_ICS_URL');
+  if (why){ addLi(list, 'msg-line', why); return; }
+  if (cal.error){ addLi(list, 'msg-line', '予定を読み込めません'); return; }
+  var tomorrow = dayStart(dayStart(now) + 36 * HOUR);
+  var evs = (cal.events || []).filter(function(e){ return Math.max(e.end, e.start + 1) > now && e.start < tomorrow; });
+  count.textContent = evs.length ? evs.length + '件' : '';
+  if (!evs.length){ addLi(list, 'msg-line', 'これからの予定はありません'); return; }
+  evs.forEach(function(e){
+    var started = !e.allDay && e.start <= now;
+    addLi(list, 'day' + (started ? ' now' : ''), [['day-time', e.allDay ? '終日' : started ? '〜' + hm(e.end) : hm(e.start)], ['day-title', e.title]]);
+  });
+  fitList(list, 'day');
+}
+
+/* 天気: WMO の天気コード → アイコンと言葉 */
+var CLOUD = '<path class="cl" d="M7 19h10.5a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.3 12.1 3.5 3.5 0 0 0 7 19z"/>';
+var SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
+var WX_SVG = {
+  sun: SUN,
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  partly: '<g class="sun"><circle cx="8.5" cy="8" r="3"/><path d="M8.5 2.5v1.2M3 8h1.2M4.6 4.1l.8.8M12.4 4.1l-.8.8"/></g><g transform="translate(1.5 1)">' + CLOUD + '</g>',
+  cloud: CLOUD,
+  fog: '<path d="M4 8h16M6 12h12M4 16h16M8 20h8"/>',
+  rain: '<g transform="translate(0 -4)">' + CLOUD + '</g><path class="drop" d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>',
+  snow: '<g transform="translate(0 -4)">' + CLOUD + '</g><path class="drop" d="M9 19h.01M13 21h.01M17 19h.01"/>',
+  thunder: '<g transform="translate(0 -4)">' + CLOUD + '</g><path class="bolt" d="M13 15.5l-2.5 3.5h3l-2.5 3.5"/>'
+};
+function wxKind(code, day){
+  code = +code;
+  var k = code <= 1 ? ['sun', '晴れ'] : code === 2 ? ['partly', '晴れ時々くもり'] : code === 3 ? ['cloud', 'くもり']
+    : code === 45 || code === 48 ? ['fog', '霧'] : code >= 51 && code <= 57 ? ['rain', '霧雨'] : code >= 61 && code <= 67 ? ['rain', '雨']
+    : code >= 80 && code <= 82 ? ['rain', 'にわか雨'] : (code >= 71 && code <= 77) || code === 85 || code === 86 ? ['snow', '雪']
+    : code >= 95 ? ['thunder', '雷雨'] : ['cloud', 'くもり'];
+  if (day === false && k[0] === 'sun') k = ['moon', k[1]];
+  if (day === false && k[0] === 'partly') k = ['cloud', k[1]];
+  return k;
+}
+function wxIcon(k){ return '<svg class="wx-ico k-' + k + '" viewBox="0 0 24 24" aria-hidden="true">' + WX_SVG[k] + '</svg>'; }
+function deg(x){ return typeof x === 'number' && isFinite(x) ? Math.round(x) + '°' : '—'; }
+function pct(x){ return typeof x === 'number' && isFinite(x) ? Math.round(x) + '%' : ''; }
+
+function renderWeather(now){
+  var box = $('#weather');
+  var why = unavailable(weather, 'WEATHER_LAT と WEATHER_LON');
+  if (why || weather.error){ box.innerHTML = ''; var p = document.createElement('div'); p.className = 'msg-line'; p.textContent = why || '天気を読み込めません'; box.appendChild(p); return; }
+  // 今日・あしたは、日付の0時の時刻で探す（値はすべて数値に直してから HTML にする）
+  var today = dayStart(now), tomorrow = dayStart(today + 36 * HOUR);
+  function dayOf(t){ for (var i = 0; i < (weather.days || []).length; i++) if (dayStart(weather.days[i].t) === t) return weather.days[i]; return null; }
+  var d0 = dayOf(today), d1 = dayOf(tomorrow), n = weather.now || {};
+  var k = wxKind(n.code, n.day);
+  var html = '<div class="wx-now">' + wxIcon(k[0]) +
+    '<div class="wx-temp">' + (typeof n.temp === 'number' ? Math.round(n.temp) : '—') + '<small>°C</small></div>' +
+    '<div class="wx-meta"><div class="wx-word">' + k[1] + '</div>' +
+    (d0 ? '<div class="wx-range"><span class="hi">' + deg(d0.max) + '</span> / <span class="lo">' + deg(d0.min) + '</span>' + (pct(d0.pop) ? '　降水 ' + pct(d0.pop) : '') + '</div>' : '') +
+    '</div></div>';
+  // これからの5回分を3時間おきに
+  var next = (weather.hours || []).filter(function(h){ return h.t > now; });
+  var picks = [];
+  for (var i = 0; i < next.length && picks.length < 5; i += 3) picks.push(next[i]);
+  if (picks.length){
+    html += '<ol class="wx-hours">' + picks.map(function(h){
+      return '<li><span class="wx-h">' + new Date(h.t).getHours() + '時</span>' + wxIcon(wxKind(h.code, h.day)[0]) + '<span class="wx-t">' + deg(h.temp) + '</span><span class="wx-p">' + pct(h.pop) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+  if (d1){
+    var k1 = wxKind(d1.code);
+    html += '<div class="wx-tmr">あした ' + wxIcon(k1[0]) + k1[1] + '　<span class="hi">' + deg(d1.max) + '</span> / <span class="lo">' + deg(d1.min) + '</span>' + (pct(d1.pop) ? '　降水 ' + pct(d1.pop) : '') + '</div>';
+  }
+  box.innerHTML = html;
+}
+
+/* ---------- タブ（育児 / ダッシュボード） ---------- */
+var VKEY = 'ikuji-board-view', view = 'board';
+function setView(v, save){
+  view = v === 'dash' ? 'dash' : 'board';
+  ['board', 'dash'].forEach(function(name){
+    var on = name === view, tab = $('#tab-' + name);
+    $('#v-' + name).hidden = !on;
+    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    tab.tabIndex = on ? 0 : -1;
+  });
+  if (save) lsSet(VKEY, view);
+  render();
+}
+Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
+  b.addEventListener('click', function(){ setView(b.getAttribute('data-view'), true); });
+});
+// URL の #dash / #board で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
+function viewFromHash(){ var h = location.hash.slice(1); return h === 'dash' || h === 'board' ? h : ''; }
+window.addEventListener('hashchange', function(){ var h = viewFromHash(); if (h) setView(h, true); });
 
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
@@ -461,6 +709,8 @@ function render(){
   else setCard('diaper', { title:'おむつ', sub:none, total:tot.diaper });
 
   renderAgenda(now);
+  // ダッシュボード（隠れているあいだは「ほか○件」の計算だけ飛ばす）
+  renderTasks(now); renderDay(now); renderWeather(now);
 }
 
 /* ---------- 取得（2分ごと。失敗したら間隔をのばす） ---------- */
@@ -486,7 +736,7 @@ function fail(e){
 }
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   if (mode === 'direct') return pollDirect();
   // まず Cloudflare 版の /api/data を試す。JSON が返らなければ（GitHub Pages やローカル）直接読む版に切り替える
   fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
@@ -501,6 +751,8 @@ function poll(){
       return res.json().then(function(j){
         if (!res.ok) throw new Error(feedError(j && j.error && j.error.code, res.status));
         cal = j.calendar || null;
+        tasks = j.tasks || null;
+        weather = j.weather || null;
         serverBirthday = j.birthday || '';
         var p = j.piyolog || {};
         if (p.error) throw new Error(feedError(p.error.code));
@@ -517,7 +769,7 @@ function poll(){
     });
 }
 function pollDirect(){
-  cal = null; // 直接読む版には予定がない
+  cal = null; tasks = null; weather = null; // 直接読む版には予定・タスク・天気がない
   var url = store.get();
   if (!url){ data = null; lastErr = 'データフィードURLが未設定です'; render(); openSettings(); return; }
   fetch(url, { credentials:'omit', referrerPolicy:'no-referrer' })
@@ -561,6 +813,33 @@ function demoCal(){
   ] };
 }
 
+function demoTasks(){
+  var t = dayStart(Date.now());
+  function ymd(n){ var d = new Date(t + (n + .5) * 86400000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  return { done:3, items:[
+    { text:'乳児医療証を受け取る', due:ymd(-1), group:'手続き' },
+    { text:'出生届を出す', due:ymd(0), group:'手続き' },
+    { text:'児童手当の申請', due:ymd(1), group:'手続き' },
+    { text:'1か月健診の予約', due:ymd(5), group:'手続き' },
+    { text:'おむつ（新生児用）', due:null, group:'買い物' },
+    { text:'ミルク缶', due:null, group:'買い物' },
+    { text:'おしりふき', due:null, group:'買い物' },
+    { text:'内祝いのリストを作る', due:null, group:'家' },
+    { text:'ベビーバスを片づける', due:null, group:'家' }
+  ] };
+}
+function demoWeather(){
+  var now = Date.now(), h0 = Math.floor(now / HOUR) * HOUR, hours = [];
+  var codes = [1, 1, 2, 2, 3, 3, 61, 61, 3, 2, 1, 1];
+  for (var i = 0; i < 30; i++){
+    var t = h0 + i * HOUR, hr = new Date(t).getHours();
+    hours.push({ t:t, temp:8 + 5 * Math.sin((hr - 9) / 24 * 2 * Math.PI), code:codes[Math.floor(i / 3) % codes.length], pop:[0, 10, 10, 20, 30, 60, 70, 40, 20, 10][Math.floor(i / 3) % 10], day:hr >= 7 && hr < 17 });
+  }
+  var t0 = dayStart(now);
+  return { now:{ temp:hours[0].temp, code:hours[0].code, day:hours[0].day }, hours:hours,
+    days:[{ t:t0, code:61, max:13, min:3, pop:70 }, { t:dayStart(t0 + 36 * HOUR), code:1, max:15, min:4, pop:10 }] };
+}
+
 /* ---------- 設定 ---------- */
 var gear = $('#open-settings'), hideTimer = null;
 function revealGear(focus){
@@ -574,8 +853,23 @@ document.addEventListener('pointermove', function(){ revealGear(false); });
 document.addEventListener('touchstart', function(){ revealGear(false); }, { passive:true });
 document.addEventListener('keydown', function(e){
   if (!$('#settings').hidden){ if (e.key === 'Escape') closeSettings(); return; }
-  if (document.activeElement !== gear) revealGear(true);
+  // リモコンの左右でタブを切り替える
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){
+    e.preventDefault();
+    var onTab = document.activeElement && document.activeElement.getAttribute('role') === 'tab';
+    setView(e.key === 'ArrowLeft' ? 'board' : 'dash', true);
+    if (onTab) $('#tab-' + view).focus();
+    revealGear(false);
+    return;
+  }
+  var a = document.activeElement;
+  revealGear(a !== gear && !(a && a.getAttribute('role') === 'tab'));
 });
+// 大きさが変わったら「ほか○件」を数え直す
+var resizeTimer = null;
+window.addEventListener('resize', function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
+// 文字の高さはフォントの読み込みで変わるので、読み込み後にも数え直す
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ render(); });
 
 // Cloudflare 版では、フィードURLの欄と「URLを消去」を隠す
 function applyMode(){
@@ -625,6 +919,7 @@ setInterval(function(){ $('#screen').style.transform = 'translate(' + Math.round
 (function tick(){ render(); setTimeout(tick, 60000 - (Date.now() % 60000) + 50); })();
 
 if (/[?&]demo\b/.test(location.search)) isDemo = true;
+setView(viewFromHash() || lsGet(VKEY), false);
 poll();
 })();
 </script>

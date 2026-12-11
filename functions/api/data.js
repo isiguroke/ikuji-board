@@ -9,6 +9,11 @@
 //   ACCESS_TEAM_DOMAIN  Cloudflare Access のチームドメイン 例: example.cloudflareaccess.com（必須）
 //   ACCESS_AUD          Access アプリケーションの AUD タグ（必須）
 //   TIME_ZONE           予定の日付の区切りに使うタイムゾーン（任意。既定 Asia/Tokyo）
+//   TASKS_GITHUB_REPO   タスクを書いた Markdown を置く GitHub リポジトリ 例: owner/repo（任意。ダッシュボードのタスク）
+//   TASKS_GITHUB_PATH   そのファイルのパス（任意。既定 tasks.md）
+//   TASKS_GITHUB_BRANCH 読むブランチ（任意。既定はリポジトリの既定ブランチ）
+//   TASKS_GITHUB_TOKEN  非公開リポジトリを読むためのトークン。Contents の読み取りだけを許可したもの（任意）
+//   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。Open-Meteo から取得）
 //
 // Cloudflare Access のログインを通ったリクエストかどうかを、ここでも署名付きトークンで確かめる。
 // Access の設定が漏れていても、ログインしていない人にデータを返さないため。
@@ -17,19 +22,22 @@ const PIYOLOG_RE = /^https:\/\/feed\.piyolog\.com\/v1\/feed\/(24h|3d|7d|28d)\/[^
 const PIYOLOG_TTL = 60 * 1000;       // ぴよログは1分に1回まで（フィードの利用ルール）
 const CALENDAR_TTL = 5 * 60 * 1000;  // カレンダーは5分に1回
 const MAX_EVENTS = 20;
+const TASKS_TTL = 60 * 1000;          // タスクは1分に1回
+const WEATHER_TTL = 15 * 60 * 1000;   // 天気は15分に1回
+const MAX_TASKS = 100;
 const DAY = 86400000;
 
 // 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
-const memo = { piyolog: null, calendar: null, certs: null };
+const memo = { piyolog: null, calendar: null, tasks: null, weather: null, certs: null };
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
-  const [piyolog, calendar] = await Promise.all([getPiyolog(env), getCalendar(env, tz)]);
+  const [piyolog, calendar, tasks, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getWeather(env, tz)]);
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null;
-  return json({ piyolog, calendar, birthday, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, calendar, tasks, weather, birthday, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -92,6 +100,94 @@ async function getCalendar(env, tz) {
     ? { error: { code: 'fetch_failed' } }
     : { from, to, events: events.slice(0, MAX_EVENTS), partial: failed > 0 };
   memo.calendar = { at: Date.now(), value };
+  return value;
+}
+
+/* ---------- タスク（GitHub のリポジトリにある Markdown のチェックリスト） ---------- */
+// 例:
+//   ## 買い物
+//   - [ ] おむつ（新生児用） 📅 2026-12-15
+//   - [x] ミルク缶
+// 「- [ ]」「- [x]」の行だけを読む。行の中の YYYY-MM-DD は期限とみなす。「##」などの見出しはグループ名にする。
+async function getTasks(env) {
+  const repo = (env.TASKS_GITHUB_REPO || '').trim();
+  if (!repo) return null; // 未設定なら画面に「設定すると出ます」とだけ出す
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { error: { code: 'bad_repo' } };
+  const path = (env.TASKS_GITHUB_PATH || 'tasks.md').trim().replace(/^\/+/, '');
+  if (!path || path.split('/').some((p) => !p || p === '..')) return { error: { code: 'bad_path' } };
+  const hit = memo.tasks;
+  if (hit && Date.now() - hit.at < TASKS_TTL) return hit.value;
+  const branch = (env.TASKS_GITHUB_BRANCH || '').trim();
+  const url = 'https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + (branch ? '?ref=' + encodeURIComponent(branch) : '');
+  const headers = { accept: 'application/vnd.github.raw+json', 'user-agent': 'ikuji-board', 'x-github-api-version': '2022-11-28' };
+  const token = (env.TASKS_GITHUB_TOKEN || '').trim();
+  if (token) headers.authorization = 'Bearer ' + token;
+  let value;
+  try {
+    const res = await fetch(url, { headers });
+    if (res.ok) value = parseTasks(await res.text());
+    else value = { error: { code: res.status === 404 ? 'tasks_not_found' : res.status === 401 || res.status === 403 ? 'tasks_forbidden' : 'http_' + res.status } };
+  } catch (e) {
+    value = { error: { code: 'fetch_failed' } };
+  }
+  memo.tasks = { at: Date.now(), value };
+  return value;
+}
+
+export function parseTasks(text) {
+  const items = [];
+  let group = '', done = 0, inCode = false;
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
+    if (inCode) continue;
+    const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) { group = plain(h[1]); continue; }
+    const m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
+    if (!m) continue;
+    if (m[1] !== ' ') { done++; continue; }
+    let body = m[2];
+    let due = null;
+    const d = /(?:📅|期限[:：]?|due[:：]?)?\s*(\d{4})-(\d{2})-(\d{2})/i.exec(body);
+    if (d) { due = d[1] + '-' + d[2] + '-' + d[3]; body = body.slice(0, d.index) + body.slice(d.index + d[0].length); }
+    const t = plain(body);
+    if (t && items.length < MAX_TASKS) items.push({ text: t, due, group });
+  }
+  return { items, done };
+}
+
+// Markdown の飾りを外す: [文字](URL) → 文字、**太字** → 太字、`コード` → コード
+function plain(s) {
+  return s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/(\*\*|__|~~|`)/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/* ---------- 天気（Open-Meteo。APIキーは不要） ---------- */
+async function getWeather(env, tz) {
+  const lat = parseFloat(env.WEATHER_LAT), lon = parseFloat(env.WEATHER_LON);
+  if (!isFinite(lat) || !isFinite(lon)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return { error: { code: 'bad_location' } };
+  const hit = memo.weather;
+  if (hit && Date.now() - hit.at < WEATHER_TTL) return hit.value;
+  const q = new URLSearchParams({
+    latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: tz, timeformat: 'unixtime', forecast_days: '2',
+    current: 'temperature_2m,weather_code,is_day',
+    hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+  });
+  let value;
+  try {
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { headers: { accept: 'application/json' } });
+    const b = await res.json().catch(() => null);
+    if (!res.ok || !b || !b.current || !b.hourly || !b.daily) throw new Error('http ' + res.status);
+    const H = b.hourly, D = b.daily;
+    value = {
+      now: { temp: b.current.temperature_2m, code: b.current.weather_code, day: b.current.is_day === 1 },
+      hours: H.time.map((t, i) => ({ t: t * 1000, temp: H.temperature_2m[i], code: H.weather_code[i], pop: H.precipitation_probability[i], day: H.is_day[i] === 1 })),
+      days: D.time.map((t, i) => ({ t: t * 1000, code: D.weather_code[i], max: D.temperature_2m_max[i], min: D.temperature_2m_min[i], pop: D.precipitation_probability_max[i] })),
+    };
+  } catch (e) {
+    value = { error: { code: 'fetch_failed' } };
+  }
+  memo.weather = { at: Date.now(), value };
   return value;
 }
 
