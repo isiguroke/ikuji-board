@@ -16,6 +16,7 @@
 //   PLANTS_GITHUB_PATH  植物の水やりのファイルのパス（任意。既定 plants.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   CATS_GITHUB_PATH    猫の世話のファイルのパス（任意。既定 cats.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   FOOD_GITHUB_PATH    猫の食べたフードの量のファイルのパス（任意。既定 cat-food.md。読むだけ）
+//   LITTER_GITHUB_PATH  猫のトイレ掃除の記録のファイルのパス（任意。既定 cat-litter.md）
 //   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。Open-Meteo から取得）
 //
 // Cloudflare Access のログインを通ったリクエストかどうかを、ここでも署名付きトークンで確かめる。
@@ -31,16 +32,16 @@ const MAX_TASKS = 100;
 const DAY = 86400000;
 
 // 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
-const memo = { piyolog: null, calendar: null, tasks: null, plants: null, cats: null, food: null, weather: null, certs: null };
+const memo = { piyolog: null, calendar: null, tasks: null, plants: null, cats: null, food: null, litter: null, weather: null, certs: null };
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
-  const [piyolog, calendar, tasks, plants, cats, food, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz)]);
+  const [piyolog, calendar, tasks, plants, cats, food, litter, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getLitter(env), getWeather(env, tz)]);
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null;
-  return json({ piyolog, calendar, tasks, plants, cats, food, weather, birthday, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, calendar, tasks, plants, cats, food, litter, weather, birthday, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -120,6 +121,8 @@ export function plantsConfig(env) { return githubFileConfig(env, env.PLANTS_GITH
 export function catsConfig(env) { return githubFileConfig(env, env.CATS_GITHUB_PATH || 'cats.md'); }
 // 猫の食べたフードの量のファイル（Claude Duet が書く。ボードは読むだけ）
 export function foodConfig(env) { return githubFileConfig(env, env.FOOD_GITHUB_PATH || 'cat-food.md'); }
+// 猫のトイレ掃除の記録のファイル（ボードの「トイレ」を押すと1行足す）
+export function litterConfig(env) { return githubFileConfig(env, env.LITTER_GITHUB_PATH || 'cat-litter.md'); }
 function githubFileConfig(env, filePath) {
   const repo = (env.TASKS_GITHUB_REPO || '').trim();
   if (!repo) return null; // 未設定なら画面に「設定すると出ます」とだけ出す
@@ -141,11 +144,13 @@ export function rememberTasks(value) { memo.tasks = { at: Date.now(), value }; }
 
 export function rememberPlants(value) { memo.plants = { at: Date.now(), value }; }
 export function rememberCats(value) { memo.cats = { at: Date.now(), value }; }
+export function rememberLitter(value) { memo.litter = { at: Date.now(), value }; }
 
 function getTasks(env) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks); }
 function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parseCare); }
 function getCats(env) { return getGithubFile(catsConfig(env), 'cats', parseCare); }
 function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood); }
+function getLitter(env) { return getGithubFile(litterConfig(env), 'litter', parseLitter); }
 async function getGithubFile(cfg, key, parse) {
   if (!cfg || cfg.error) return cfg;
   const hit = memo[key];
@@ -217,6 +222,30 @@ export function parseFood(text) {
   return { cats: cats.map((c) => ({ name: c.name, days: Object.keys(c.map).sort().slice(-MAX_FOOD_DAYS).map((date) => ({ date, g: c.map[date] })) })) };
 }
 // 「📅 YYYY-MM-DD」か「📅 YYYY-MM-DD HH:MM」
+/* ---------- 猫のトイレ掃除（cat-litter.md。ボードの「トイレ」を押すと1行足す） ---------- */
+// 例:
+//   ## ハチ
+//   - 2026-12-11 08:30
+// 見出しは猫の名前。1回1行で、掃除した日時（TIME_ZONE の時刻）を古い順に。
+// 返すもの: { cats: [{ name, times: ['YYYY-MM-DD HH:MM', ...] }] }（古い順。猫ごとに直近 MAX_LITTER 件まで）
+export const LITTER_LINE = /^\s*[-*+]\s+(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})\s*$/;
+const MAX_LITTER = 100;
+export function parseLitter(text) {
+  const cats = [];
+  let cur = null, inCode = false;
+  for (const line of splitLines(text)) {
+    if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
+    if (inCode) continue;
+    const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) { cur = { name: plain(h[1]), times: [] }; cats.push(cur); continue; }
+    const m = LITTER_LINE.exec(line);
+    if (!m) continue;
+    if (!cur) { cur = { name: '', times: [] }; cats.push(cur); }
+    cur.times.push(m[1] + ' ' + m[2]);
+  }
+  return { cats: cats.map((c) => ({ name: c.name, times: c.times.sort().slice(-MAX_LITTER) })) };
+}
+
 export const CARE_DATE = /📅\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/;
 // 1行の中身（「- 」のあと）→ 名前・間隔・最後にした日時
 export function careParts(body) {

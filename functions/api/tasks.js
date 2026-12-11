@@ -49,6 +49,7 @@ export async function onRequestPost({ request, env }) {
 
 // 変更を当てて GitHub にコミットする。ほかで同時に書き換えられたとき（sha が合わない）は、読み直して1回だけやり直す。
 // change(lines, parsed) は lines を書き換えて { message } を返す（変えないなら { error } か { unchanged: true }）。
+// わざと行を消すとき（トイレ掃除の古い行）は { message, removed: 消した行数 } を返す。
 // 植物の水やり（plants.js）でも使う。key は返す JSON の名前（tasks / plants）
 export async function commitFile(cfg, change, parse, remember, key) {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -62,7 +63,7 @@ export async function commitFile(cfg, change, parse, remember, key) {
     const eol = /\r\n/.test(file.text) ? '\r\n' : '\n';
     const text = lines.join(eol);
     // 書き換えで行が消えたり空になったりしていないか、念のため確かめる
-    if (!text.trim() || lines.length < splitLines(file.text).length) return json({ error: { code: 'internal' } }, 500);
+    if (!text.trim() || lines.length < splitLines(file.text).length - (r.removed || 0)) return json({ error: { code: 'internal' } }, 500);
     const res = await fetch(cfg.url, {
       method: 'PUT',
       headers: { ...cfg.headers, accept: 'application/vnd.github+json', 'content-type': 'application/json' },

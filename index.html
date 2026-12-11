@@ -190,6 +190,19 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 #v-cats { grid-template-areas:"due later" "food food"; grid-template-rows:minmax(0,1fr) auto }
 #v-cats .p-due { grid-area:due } #v-cats .p-later { grid-area:later } #v-cats .p-food { grid-area:food }
 .food-chart { height:max(130px, 26vh); position:relative }
+/* トイレ掃除: 「トイレ 1/2・9時間前」。押すと4秒後に記録（そのあいだにもう一度押すと取り消し）。12時間を過ぎたら黄色 */
+#h-food { flex-wrap:wrap; row-gap:.3em }
+.litter { flex:none; display:inline-flex; align-items:center; gap:.4em; margin-left:.8em; font:inherit; font-size:.95em; font-weight:700; font-family:var(--f-num); color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.15em .6em; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.litter[hidden] { display:none }
+.litter:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
+.litter::before { content:""; flex:none; width:.7em; height:.7em; border:2px solid var(--muted); border-radius:50% }
+.litter.warn { color:var(--warn); border-color:var(--warn) }
+.litter.warn::before { border-color:var(--warn) }
+.litter.checking { color:var(--ink); border-color:var(--c-diaper) }
+.litter.checking::before { background:var(--c-diaper); border-color:var(--c-diaper); content:"\2713"; font-size:.6em; width:1.2em; height:1.2em; line-height:1.2em; text-align:center; font-weight:900; color:var(--bg) }
+.litter.pop::before { animation:check-pop .45s cubic-bezier(.3,1.6,.5,1) }
+.litter.sending { cursor:default; opacity:.7 }
+.litter.ro { cursor:default; color:var(--muted) }
 .food-chart svg { display:block; width:100%; height:100%; overflow:visible }
 .food-chart .bar { fill:var(--c-feed) }
 .food-chart .bar.sel { fill:#7db8f5 }
@@ -390,7 +403,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       <ul class="p-list" id="cat-later"></ul>
     </section>
     <section class="panel p-food" aria-labelledby="h-food">
-      <h2 class="p-title" id="h-food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/></svg><span id="food-title">食べたフードの量</span><span class="p-count" id="food-sum"></span></h2>
+      <h2 class="p-title" id="h-food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/></svg><span id="food-title">食べたフードの量</span><button type="button" class="litter" id="litter" hidden></button><span class="p-count" id="food-sum"></span></h2>
       <div class="food-chart" id="food-chart"></div>
     </section>
   </div>
@@ -962,12 +975,78 @@ function renderCare(c, now){
   fitList(dueList, 'plant'); fitList(laterList, 'plant');
   if (c.focus){ var f = $('#' + c.view).querySelector('[data-key="' + cssEsc(c.focus) + '"]'); if (f) f.focus(); }
 }
-function renderPlants(now){ renderCare(care.plants, now); renderCare(care.cats, now); renderFood(now); }
+function renderPlants(now){ renderCare(care.plants, now); renderCare(care.cats, now); renderFood(now); renderLitter(now); }
+
+/* ---------- 猫のトイレ掃除（cat-litter.md）。「トイレ 1/2・9時間前」。押すといまの時刻を1行足す ---------- */
+// 左は今日（0時から）の回数で、目標は1日2回。右は最後の掃除からの時間。12時間を過ぎたら黄色
+var litter = null, litterPend = null, LITTER_GOAL = 2, LITTER_WARN = 12 * HOUR;
+function litterMs(s){ var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(s); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : null; }
+function agoShort(ms){
+  if (ms < HOUR) return Math.max(0, Math.floor(ms / MIN)) + '分前';
+  if (ms < 48 * HOUR) return Math.floor(ms / HOUR) + '時間前';
+  return Math.floor(ms / (24 * HOUR)) + '日前';
+}
+function renderLitter(now){
+  var b = $('#litter'), cls = 'litter', txt;
+  // 読めないときは、トイレのボタンは出さない（グラフのほうに理由が出る）
+  if (!litter || (mode !== 'server' && !isDemo)){ b.hidden = true; return; }
+  b.hidden = false;
+  if (litter.error){
+    b.className = 'litter ro'; b.removeAttribute('aria-pressed');
+    b.textContent = litter.error.code === 'tasks_not_found' ? 'トイレ cat-litter.md がありません' : 'トイレ 読み込めません';
+    return;
+  }
+  var times = (((litter.cats || [])[0] || {}).times || []).map(litterMs).filter(function(t){ return t != null; });
+  if (litterPend) times.push(litterPend.at); // 押したぶんを先に数える
+  if (!times.length) txt = 'トイレ 記録なし';
+  else {
+    var last = Math.max.apply(null, times), today = dayStart(now);
+    var n = times.filter(function(t){ return t >= today; }).length;
+    txt = 'トイレ ' + n + '/' + LITTER_GOAL + '・' + agoShort(now - last);
+    if (!litterPend && now - last > LITTER_WARN) cls += ' warn';
+  }
+  if (litterPend) cls += ' checking' + (litterPend.state === 'send' ? ' sending' : '') + (now - litterPend.at < POP_MS ? ' pop' : '');
+  b.className = cls;
+  b.textContent = txt;
+  b.setAttribute('aria-label', txt + (litterPend ? '（記録します。もう一度押すと取り消し）' : '（押すと、いまトイレ掃除したことにします）'));
+}
+function toggleLitter(){
+  var b = $('#litter');
+  if (b.classList.contains('ro')) return;
+  if (litterPend && litterPend.state === 'send') return;
+  if (litterPend){ clearTimeout(litterPend.timer); litterPend = null; render(); return; } // 4秒以内なら取り消し
+  litterPend = { state:'wait', at:Date.now(), timer:setTimeout(commitLitter, 4000) };
+  render(); setTimeout(render, POP_MS);
+  burstAt(b);
+}
+function commitLitter(){
+  if (!litterPend) return;
+  litterPend.state = 'send'; render();
+  function finish(msg){ litterPend = null; if (msg) showCareMsg(care.cats, msg); render(); }
+  if (isDemo){
+    var t = new Date(litterPend.at), c = (litter.cats || [])[0];
+    if (c) c.times.push(t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()));
+    return finish('');
+  }
+  fetch('api/litter', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'add' }) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j && j.litter) litter = j.litter; // 読み直した記録で置き換える
+        var code = j && j.error && j.error.code;
+        if (!res.ok) throw new Error(code === 'tasks_not_found' ? 'cat-litter.md が見つかりません（LITTER_GITHUB_PATH）' : TASK_WRITE_ERR[code] || ERR[code] || 'トイレ掃除を記録できませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+}
+$('#litter').addEventListener('click', function(e){ e.stopPropagation(); toggleLitter(); });
 
 /* ---------- 猫の食べたフードの量（cat-food.md。Claude Duet が書く。ボードは読むだけ） ---------- */
 // 直近14日を棒グラフに。記録のない日は棒なし。平均は点線、いちばん新しい日の量を棒の上に出す。
 // 棒（日）を押すと、見出しの右にその日の量を出す（テレビ・iPhone では hover がないため）。
 var food = null, foodSel = '', FOOD_DAYS = 14;
+function mmdd(t){ var d = new Date(t); return pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()); } // 食べたフードの量の日付は 12/01 の形
 function ymdOf(t){ var d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
 function svgEl(name, attrs, text){
   var el = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -991,7 +1070,7 @@ function renderFood(now){
   if (!vals.length){ msg('直近14日の記録がありません（Claude Duet が cat-food.md に1日1行足します）'); return; }
   var avg = vals.reduce(function(a, s){ return a + s.g; }, 0) / vals.length;
   var sel = slots.filter(function(s){ return s.date === foodSel; })[0];
-  sum.textContent = sel ? md(sel.t) + '（' + WD[new Date(sel.t).getDay()] + '） ' + (sel.g != null ? sel.g + 'g' : '記録なし')
+  sum.textContent = sel ? mmdd(sel.t) + '（' + WD[new Date(sel.t).getDay()] + '） ' + (sel.g != null ? sel.g + 'g' : '記録なし')
     : '14日の平均 ' + Math.round(avg) + 'g';
 
   // 大きさは実際の箱から測る（テレビと iPhone で文字の大きさをそろえる）
@@ -1011,6 +1090,7 @@ function renderFood(now){
     svg.appendChild(svgEl('line', { 'class':'grid', x1:padL, x2:W - padR, y1:y(v), y2:y(v) }));
     svg.appendChild(svgEl('text', { x:padL - fs * .4, y:y(v) + fs * .35, 'text-anchor':'end', style:'font-size:' + fs + 'px' }, String(v)));
   }
+  var every = Math.max(1, Math.ceil(fs * 3.3 / slot)); // 「12/01」1つぶんの幅（字の大きさの約3倍）が入る間隔
   var lastIdx = -1;
   slots.forEach(function(s, i){ if (s.g != null) lastIdx = i; });
   slots.forEach(function(s, i){
@@ -1023,11 +1103,10 @@ function renderFood(now){
     }
     // いちばん新しい記録の量（選んだ日があればその日）だけを棒の上に
     if (s.g != null && (sel ? s === sel : i === lastIdx)) svg.appendChild(svgEl('text', { 'class':'val', x:cx, y:y(s.g) - fs * .45, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, s.g + 'g'));
-    // 日付（月が変わる日と最初の日は 12/1 の形）。幅が狭ければ今日から1日おきに、日だけ
-    var d = new Date(s.t), narrow = slot < fs * 2.6, lab = !narrow && (i === 0 || d.getDate() === 1) ? md(s.t) : String(d.getDate());
-    if (!narrow || (FOOD_DAYS - 1 - i) % 2 === 0) svg.appendChild(svgEl('text',{ 'class':'x' + (i === FOOD_DAYS - 1 ? ' today' : ''), x:cx, y:H - fs * .4, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, lab));
+    // 日付はすべて 12/01 の形。入りきらない幅なら、今日から数えて何日かおきに出す
+    if ((FOOD_DAYS - 1 - i) % every === 0) svg.appendChild(svgEl('text',{ 'class':'x' + (i === FOOD_DAYS - 1 ? ' today' : ''), x:cx, y:H - fs * .4, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, mmdd(s.t)));
     var hit = svgEl('rect', { 'class':'hit', x:cx - slot / 2, y:padT, width:slot, height:ph + padB, 'data-date':s.date });
-    hit.appendChild(svgEl('title', {}, md(s.t) + ' ' + (s.g != null ? s.g + 'g' : '記録なし')));
+    hit.appendChild(svgEl('title', {}, mmdd(s.t) + ' ' + (s.g != null ? s.g + 'g' : '記録なし')));
     svg.appendChild(hit);
   });
   // 平均の点線（棒の上に重ね、右端に名前と数）
@@ -1037,7 +1116,7 @@ function renderFood(now){
   // 読み上げ用の表
   var tb = document.createElement('table'); tb.className = 'sr-only';
   tb.innerHTML = '<caption>' + title.textContent + '（直近14日）</caption><tr><th>日付</th><th>量</th></tr>';
-  slots.forEach(function(s){ var tr = document.createElement('tr'); [md(s.t), s.g != null ? s.g + 'g' : '記録なし'].forEach(function(c){ var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }); tb.appendChild(tr); });
+  slots.forEach(function(s){ var tr = document.createElement('tr'); [mmdd(s.t), s.g != null ? s.g + 'g' : '記録なし'].forEach(function(c){ var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }); tb.appendChild(tr); });
   box.appendChild(tb);
 }
 $('#food-chart').addEventListener('click', function(e){
@@ -1272,7 +1351,7 @@ function fail(e){
 }
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); litter = demoLitter(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   if (mode === 'direct') return pollDirect();
   // まず Cloudflare 版の /api/data を試す。JSON が返らなければ（GitHub Pages やローカル）直接読む版に切り替える
   fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
@@ -1291,6 +1370,7 @@ function poll(){
         care.plants.data = j.plants || null;
         care.cats.data = j.cats || null;
         food = j.food || null;
+        litter = j.litter || null;
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
         var p = j.piyolog || {};
@@ -1308,7 +1388,7 @@ function poll(){
     });
 }
 function pollDirect(){
-  cal = null; tasks = null; care.plants.data = null; care.cats.data = null; food = null; weather = null; // 直接読む版には予定・タスク・植物・猫・天気がない
+  cal = null; tasks = null; care.plants.data = null; care.cats.data = null; food = null; litter = null; weather = null; // 直接読む版には予定・タスク・植物・猫・天気がない
   var url = store.get();
   if (!url){ data = null; lastErr = 'データフィードURLが未設定です'; render(); openSettings(); return; }
   fetch(url, { credentials:'omit', referrerPolicy:'no-referrer' })
@@ -1392,6 +1472,12 @@ function demoCats(){
     it('トイレ掃除', 12, 'h', at(0, 6, 30), 6)
   ] };
 }
+// 架空のトイレ掃除。きのう2回、今日の朝1回
+function demoLitter(){
+  var t = new Date(), y = new Date(t.getTime() - 86400000);
+  function st(d, h, m){ return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(h) + ':' + pad2(m); }
+  return { cats:[{ name:'ハチ', times:[st(y, 8, 0), st(y, 21, 30), st(t, 7, 50)] }] };
+}
 // 架空の量。今日と5日前は記録なし
 function demoFood(){
   var t = dayStart(Date.now()), g = [44, 47, 42, 46, 0, 45, 48, 43, 41, null, 46, 44, 49, 45], days = [];
@@ -1454,7 +1540,7 @@ document.addEventListener('keydown', function(e){
   }
   // 植物・猫では上下で選ぶ（今やる → これから の順）
   if ((view === 'plants' || view === 'cats') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-' + view + ' .plant'));
+    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-' + view + ' .plant, #v-' + view + ' .litter:not([hidden])'));
     if (prow.length){
       e.preventDefault();
       var pat = prow.indexOf(document.activeElement);
@@ -1464,7 +1550,7 @@ document.addEventListener('keydown', function(e){
     }
   }
   var a = document.activeElement;
-  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add')));
+  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add' || a.id === 'litter')));
 });
 // 大きさが変わったら「ほか○件」を数え直す
 var resizeTimer = null;
