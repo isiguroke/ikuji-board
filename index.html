@@ -136,6 +136,14 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 .task.today .task-due { color:var(--warn) }
 .task.overdue::before { border-color:var(--over) }
 .task.overdue .task-due { color:var(--over) }
+/* タップで完了: 4秒のあいだは取り消せる（もう一度タップ）。そのあと GitHub に書き込む */
+.task { cursor:pointer; border-radius:.3em; -webkit-tap-highlight-color:transparent }
+.task:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
+.task.checking::before { background:var(--c-diaper); border-color:var(--c-diaper) }
+.task.checking .task-text { text-decoration:line-through; color:var(--muted) }
+.task.checking .task-due { color:var(--ink-2) }
+.task.sending { cursor:default; opacity:.6 }
+.task-msg { color:var(--over); font-size:.8em; padding-bottom:.4em }
 
 /* 今日の予定（全件） */
 .day { display:flex; align-items:baseline; gap:.8em; padding:.38em 0; line-height:1.35 }
@@ -561,6 +569,7 @@ function renderTasks(now){
   var items = tasks.items || [];
   count.textContent = items.length ? items.length + '件' : '';
   if (!items.length){ addLi(list, 'msg-line', 'やることはありません' + (tasks.done ? '（完了 ' + tasks.done + '件）' : '')); return; }
+  if (taskMsg) addLi(list, 'task-msg', taskMsg);
   var today = dayStart(now), group = null;
   items.forEach(function(it){
     // グループ名はファイルの「##」見出し。最初のグループに名前がなければ出さない
@@ -573,10 +582,68 @@ function renderTasks(now){
       else if (diff === 1) label = 'あしたまで';
       else label = md(due) + '（' + WD[new Date(due).getDay()] + '）';
     }
-    addLi(list, cls, [['task-text', it.text], ['task-due', label]]);
+    var key = taskKey(it), p = pend[key];
+    if (p){ cls += ' checking' + (p.state === 'send' ? ' sending' : ''); label = p.state === 'send' ? '保存中…' : 'タップで取り消し'; }
+    var el = addLi(list, cls, [['task-text', it.text], ['task-due', label]]);
+    el.setAttribute('data-key', key);
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', it.text + (p ? '（完了にします。もう一度押すと取り消し）' : '（押すと完了）'));
   });
   fitList(list, 'task');
+  // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
+  if (focusKey){ var f = list.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f) f.focus(); }
 }
+
+/* ---------- タスクを完了にする ---------- */
+var pend = {}, taskMsg = '', taskMsgTimer = null, focusKey = '';
+function taskKey(it){ return it.line + '\t' + it.text; }
+function cssEsc(s){ return window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, '\\$&'); }
+var TASK_WRITE_ERR = { tasks_write_forbidden:'GitHub に書き込めません（トークンの Contents を Read and write に）', tasks_forbidden:'GitHub に書き込めません（トークンの権限）',
+  conflict:'タスクが書き換えられていたので、読み直しました', tasks_not_configured:'Cloudflare に TASKS_GITHUB_REPO を設定してください' };
+function showTaskMsg(m){
+  taskMsg = m; clearTimeout(taskMsgTimer);
+  taskMsgTimer = setTimeout(function(){ taskMsg = ''; render(); }, 10000);
+}
+function toggleTask(key){
+  var p = pend[key];
+  if (p && p.state === 'send') return;
+  if (p){ clearTimeout(p.timer); delete pend[key]; render(); return; } // 4秒以内なら取り消し
+  var it = ((tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0];
+  if (!it) return;
+  pend[key] = { state:'wait', line:it.line, text:it.text, timer:setTimeout(function(){ commitTask(key); }, 4000) };
+  render();
+}
+function commitTask(key){
+  var p = pend[key];
+  if (!p) return;
+  p.state = 'send'; render();
+  function finish(msg){ delete pend[key]; if (msg) showTaskMsg(msg); render(); }
+  if (isDemo){
+    tasks.items = tasks.items.filter(function(x){ return taskKey(x) !== key; }); tasks.done = (tasks.done || 0) + 1;
+    return finish('');
+  }
+  fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:p.line, text:p.text }) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
+        if (!res.ok) throw new Error(TASK_WRITE_ERR[j && j.error && j.error.code] || ERR[j && j.error && j.error.code] || '完了にできませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+}
+$('#task-list').addEventListener('click', function(e){
+  var li = e.target.closest && e.target.closest('.task');
+  if (li) toggleTask(li.getAttribute('data-key'));
+});
+$('#task-list').addEventListener('keydown', function(e){
+  var li = e.target.closest && e.target.closest('.task');
+  if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); toggleTask(li.getAttribute('data-key')); }
+});
+$('#task-list').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; });
+$('#task-list').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list')) focusKey = ''; }, 0); });
 
 function renderDay(now){
   var list = $('#day-list'), count = $('#day-count');
@@ -888,8 +955,19 @@ document.addEventListener('keydown', function(e){
     revealGear(false);
     return;
   }
+  // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）
+  if (view === 'dash' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#task-list .task'));
+    if (rows.length){
+      e.preventDefault();
+      var at = rows.indexOf(document.activeElement);
+      rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+      revealGear(false);
+      return;
+    }
+  }
   var a = document.activeElement;
-  revealGear(a !== gear && !(a && a.getAttribute('role') === 'tab'));
+  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task'))));
 });
 // 大きさが変わったら「ほか○件」を数え直す
 var resizeTimer = null;

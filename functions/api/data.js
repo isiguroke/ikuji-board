@@ -109,35 +109,49 @@ async function getCalendar(env, tz) {
 //   - [ ] おむつ（新生児用） 📅 2026-12-15
 //   - [x] ミルク缶
 // 「- [ ]」「- [x]」の行だけを読む。行の中の YYYY-MM-DD は期限とみなす。「##」などの見出しはグループ名にする。
-async function getTasks(env) {
+// タスクのファイルの場所と、GitHub に送るヘッダー。未設定なら null、形が違えば { error }
+export function tasksConfig(env) {
   const repo = (env.TASKS_GITHUB_REPO || '').trim();
   if (!repo) return null; // 未設定なら画面に「設定すると出ます」とだけ出す
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { error: { code: 'bad_repo' } };
   const path = (env.TASKS_GITHUB_PATH || 'tasks.md').trim().replace(/^\/+/, '');
   if (!path || path.split('/').some((p) => !p || p === '..')) return { error: { code: 'bad_path' } };
-  const hit = memo.tasks;
-  if (hit && Date.now() - hit.at < TASKS_TTL) return hit.value;
   const branch = (env.TASKS_GITHUB_BRANCH || '').trim();
-  const url = 'https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + (branch ? '?ref=' + encodeURIComponent(branch) : '');
-  const headers = { accept: 'application/vnd.github.raw+json', 'user-agent': 'ikuji-board', 'x-github-api-version': '2022-11-28' };
+  const url = 'https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
+  const headers = { 'user-agent': 'ikuji-board', 'x-github-api-version': '2022-11-28' };
   const token = (env.TASKS_GITHUB_TOKEN || '').trim();
   if (token) headers.authorization = 'Bearer ' + token;
+  return { url, branch, headers };
+}
+export function githubErrorCode(status) {
+  return status === 404 ? 'tasks_not_found' : status === 401 || status === 403 ? 'tasks_forbidden' : 'http_' + status;
+}
+// 完了にしたあとなど、読み直した結果をすぐ画面に返せるように覚え直す
+export function rememberTasks(value) { memo.tasks = { at: Date.now(), value }; }
+
+async function getTasks(env) {
+  const cfg = tasksConfig(env);
+  if (!cfg || cfg.error) return cfg;
+  const hit = memo.tasks;
+  if (hit && Date.now() - hit.at < TASKS_TTL) return hit.value;
   let value;
   try {
-    const res = await fetch(url, { headers });
+    const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
     if (res.ok) value = parseTasks(await res.text());
-    else value = { error: { code: res.status === 404 ? 'tasks_not_found' : res.status === 401 || res.status === 403 ? 'tasks_forbidden' : 'http_' + res.status } };
+    else value = { error: { code: githubErrorCode(res.status) } };
   } catch (e) {
     value = { error: { code: 'fetch_failed' } };
   }
-  memo.tasks = { at: Date.now(), value };
+  rememberTasks(value);
   return value;
 }
 
 export function parseTasks(text) {
   const items = [];
   let group = '', done = 0, inCode = false;
-  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+  const lines = splitLines(text);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
     if (inCode) continue;
     const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
@@ -150,10 +164,13 @@ export function parseTasks(text) {
     const d = /(?:📅|期限[:：]?|due[:：]?)?\s*(\d{4})-(\d{2})-(\d{2})/i.exec(body);
     if (d) { due = d[1] + '-' + d[2] + '-' + d[3]; body = body.slice(0, d.index) + body.slice(d.index + d[0].length); }
     const t = plain(body);
-    if (t && items.length < MAX_TASKS) items.push({ text: t, due, group });
+    // line はファイルの何行目か（0から）。ボードから完了にするとき、どの行かを確かめるのに使う
+    if (t && items.length < MAX_TASKS) items.push({ text: t, due, group, line: i });
   }
   return { items, done };
 }
+
+export function splitLines(text) { return text.split(/\r\n|\n|\r/); }
 
 // Markdown の飾りを外す: [文字](URL) → 文字、**太字** → 太字、`コード` → コード
 function plain(s) {
@@ -485,7 +502,7 @@ function monthDays(r, y, mo, base) {
 }
 
 /* ---------- Cloudflare Access のトークン確認 ---------- */
-async function verifyAccess(request, env) {
+export async function verifyAccess(request, env) {
   const team = (env.ACCESS_TEAM_DOMAIN || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const aud = (env.ACCESS_AUD || '').trim();
   if (!team || !aud) return { ok: false, status: 503, code: 'access_not_configured' };
