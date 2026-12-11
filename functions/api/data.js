@@ -168,7 +168,7 @@ async function getWeather(env, tz) {
   const hit = memo.weather;
   if (hit && Date.now() - hit.at < WEATHER_TTL) return hit.value;
   const q = new URLSearchParams({
-    latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: tz, timeformat: 'unixtime', forecast_days: '2',
+    latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: tz, timeformat: 'unixtime', forecast_days: '3', // 夜でも24時間先まで出せるように
     current: 'temperature_2m,weather_code,is_day',
     hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
