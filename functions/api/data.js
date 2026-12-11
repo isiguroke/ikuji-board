@@ -12,7 +12,8 @@
 //   TASKS_GITHUB_REPO   タスクを書いた Markdown を置く GitHub リポジトリ 例: owner/repo（任意。ダッシュボードのタスク）
 //   TASKS_GITHUB_PATH   そのファイルのパス（任意。既定 tasks.md）
 //   TASKS_GITHUB_BRANCH 読むブランチ（任意。既定はリポジトリの既定ブランチ）
-//   TASKS_GITHUB_TOKEN  非公開リポジトリを読むためのトークン。Contents の読み取りだけを許可したもの（任意）
+//   TASKS_GITHUB_TOKEN  非公開リポジトリを読むためのトークン。ボードから書き換えるなら Contents を Read and write に（任意）
+//   PLANTS_GITHUB_PATH  植物の水やりのファイルのパス（任意。既定 plants.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。Open-Meteo から取得）
 //
 // Cloudflare Access のログインを通ったリクエストかどうかを、ここでも署名付きトークンで確かめる。
@@ -28,16 +29,16 @@ const MAX_TASKS = 100;
 const DAY = 86400000;
 
 // 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
-const memo = { piyolog: null, calendar: null, tasks: null, weather: null, certs: null };
+const memo = { piyolog: null, calendar: null, tasks: null, plants: null, weather: null, certs: null };
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
-  const [piyolog, calendar, tasks, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getWeather(env, tz)]);
+  const [piyolog, calendar, tasks, plants, weather] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getWeather(env, tz)]);
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null;
-  return json({ piyolog, calendar, tasks, weather, birthday, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, calendar, tasks, plants, weather, birthday, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -110,11 +111,14 @@ async function getCalendar(env, tz) {
 //   - [x] ミルク缶
 // 「- [ ]」「- [x]」の行だけを読む。行の中の YYYY-MM-DD は期限とみなす。「##」などの見出しはグループ名にする。
 // タスクのファイルの場所と、GitHub に送るヘッダー。未設定なら null、形が違えば { error }
-export function tasksConfig(env) {
+export function tasksConfig(env) { return githubFileConfig(env, env.TASKS_GITHUB_PATH || 'tasks.md'); }
+// 植物の水やりのファイル。タスクと同じリポジトリ・ブランチ・トークンを使う
+export function plantsConfig(env) { return githubFileConfig(env, env.PLANTS_GITHUB_PATH || 'plants.md'); }
+function githubFileConfig(env, filePath) {
   const repo = (env.TASKS_GITHUB_REPO || '').trim();
   if (!repo) return null; // 未設定なら画面に「設定すると出ます」とだけ出す
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { error: { code: 'bad_repo' } };
-  const path = (env.TASKS_GITHUB_PATH || 'tasks.md').trim().replace(/^\/+/, '');
+  const path = String(filePath).trim().replace(/^\/+/, '');
   if (!path || path.split('/').some((p) => !p || p === '..')) return { error: { code: 'bad_path' } };
   const branch = (env.TASKS_GITHUB_BRANCH || '').trim();
   const url = 'https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
@@ -129,21 +133,61 @@ export function githubErrorCode(status) {
 // 完了にしたあとなど、読み直した結果をすぐ画面に返せるように覚え直す
 export function rememberTasks(value) { memo.tasks = { at: Date.now(), value }; }
 
-async function getTasks(env) {
-  const cfg = tasksConfig(env);
+export function rememberPlants(value) { memo.plants = { at: Date.now(), value }; }
+
+function getTasks(env) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks); }
+function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parsePlants); }
+async function getGithubFile(cfg, key, parse) {
   if (!cfg || cfg.error) return cfg;
-  const hit = memo.tasks;
+  const hit = memo[key];
   if (hit && Date.now() - hit.at < TASKS_TTL) return hit.value;
   let value;
   try {
     const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
-    if (res.ok) value = parseTasks(await res.text());
+    if (res.ok) value = parse(await res.text());
     else value = { error: { code: githubErrorCode(res.status) } };
   } catch (e) {
     value = { error: { code: 'fetch_failed' } };
   }
-  rememberTasks(value);
+  memo[key] = { at: Date.now(), value };
   return value;
+}
+
+/* ---------- 植物の水やり（同じリポジトリの plants.md） ---------- */
+// 例:
+//   ## 室内
+//   - パキラ 💧21 📅 2026-12-11
+// 1行1鉢。💧は何日おきに水をあげるか、📅は最後にあげた日（なければ「今日あげる」）。見出しは置き場所。
+export function parsePlants(text) {
+  const items = [];
+  let group = '', inCode = false;
+  const lines = splitLines(text);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
+    if (inCode) continue;
+    const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) { group = plain(h[1]); continue; }
+    const m = /^\s*[-*+]\s+(?!\[[ xX]\]\s)(.*)$/.exec(line);
+    if (!m) continue;
+    const p = plantParts(m[1]);
+    if (p.name && items.length < MAX_TASKS) items.push({ ...p, group, line: i });
+  }
+  return { items };
+}
+// 1行の中身（「- 」のあと）→ 名前・何日おき・最後にあげた日
+export function plantParts(body) {
+  let every = null, last = null;
+  const e = /💧\s*(\d{1,3})/.exec(body);
+  if (e) { every = +e[1]; body = body.slice(0, e.index) + ' ' + body.slice(e.index + e[0].length); }
+  const d = /📅\s*(\d{4}-\d{2}-\d{2})/.exec(body);
+  if (d) { last = d[1]; body = body.slice(0, d.index) + ' ' + body.slice(d.index + d[0].length); }
+  return { name: plain(body), every, last };
+}
+// その土地の今日の日付 YYYY-MM-DD
+export function todayIn(tz) {
+  const d = new Date(wallClock(Date.now(), tz));
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
 
 export function parseTasks(text) {

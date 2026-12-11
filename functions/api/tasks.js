@@ -1,9 +1,12 @@
 // Cloudflare Pages Function: POST /api/tasks
-// ボードからタスクを完了にする。GitHub の tasks.md の該当行を「- [ ]」から「- [x]」に書き換えてコミットする。
+// ボードから GitHub の tasks.md を書き換えてコミットする。できるのは次の2つだけ。
 //
-// 送るもの（JSON）: { "action": "done", "line": 12, "text": "出生届を出す" }
-//   line はファイルの何行目か（/api/data が返したもの）、text はそのときの表示の文字。
-//   その行の文字が変わっていたら（エージェントが書き換えた直後など）、書き換えずに conflict を返す。
+// 1. 完了にする: { "action": "done", "line": 12, "text": "出生届を出す" }
+//    該当行を「- [ ]」から「- [x]」に書き換える。line はファイルの何行目か（/api/data が返したもの）、
+//    text はそのときの表示の文字。その行の文字が変わっていたら（エージェントが書き換えた直後など）、書き換えずに conflict を返す。
+// 2. 追加する: { "action": "add", "text": "おしりふき", "group": "買い物", "due": "2026-12-20" }
+//    「## 買い物」の見出しの中の最後のタスクの次に「- [ ] おしりふき 📅 2026-12-20」を1行足す（due は省略できる）。
+//    見出しがなければ足さない（見出しはファイルの決まりで5つに固定）。同じ文字の「まだ」のタスクがあれば duplicate を返す。
 // 返すもの: { ok: true, tasks: <読み直したタスク> } か { error: { code } }
 //
 // 使う環境変数は /api/data と同じ（TASKS_GITHUB_*）。TASKS_GITHUB_TOKEN には、対象のリポジトリの
@@ -12,6 +15,9 @@
 import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, rememberTasks } from './data.js';
 
 const TASK_LINE = /^(\s*[-*+]\s+\[) (\]\s+.*)$/;
+const ANY_TASK = /^\s*[-*+]\s+\[[ xX]\]\s+/;
+const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/;
+const MAX_TEXT = 40;
 
 export async function onRequestPost({ request, env }) {
   // ほかのサイトから送らせないよう、同じページからの JSON だけを受け付ける
@@ -27,48 +33,116 @@ export async function onRequestPost({ request, env }) {
   if (cfg.error) return json(cfg, 503);
 
   const body = await request.json().catch(() => null);
-  if (!body || body.action !== 'done' || !Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string') {
+  let change;
+  if (body && body.action === 'done') {
+    if (!Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string') return json({ error: { code: 'bad_request' } }, 400);
+    change = markDone(body.line, body.text);
+  } else if (body && body.action === 'add') {
+    const add = checkAdd(body);
+    if (add.error) return json(add, 400);
+    change = addTask(add);
+  } else {
     return json({ error: { code: 'bad_request' } }, 400);
   }
+  return commitFile(cfg, change, parseTasks, rememberTasks, 'tasks');
+}
 
-  // ほかで同時に書き換えられたとき（sha が合わない）は、読み直して1回だけやり直す
+// 変更を当てて GitHub にコミットする。ほかで同時に書き換えられたとき（sha が合わない）は、読み直して1回だけやり直す。
+// change(lines, parsed) は lines を書き換えて { message } を返す（変えないなら { error } か { unchanged: true }）。
+// 植物の水やり（plants.js）でも使う。key は返す JSON の名前（tasks / plants）
+export async function commitFile(cfg, change, parse, remember, key) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const file = await readFile(cfg);
     if (file.error) return json(file, 502);
+    const before = parse(file.text);
     const lines = splitLines(file.text);
-    const before = parseTasks(file.text);
-    // 送られてきた行が、いまも同じ文字の「まだ」のタスクか確かめる
-    const item = before.items.find((it) => it.line === body.line);
-    if (!item || item.text !== body.text) {
-      // 行がずれただけなら、同じ文字のタスクが1つだけあるときに限ってそちらを使う
-      const same = before.items.filter((it) => it.text === body.text);
-      if (same.length !== 1) { rememberTasks(before); return json({ error: { code: 'conflict' }, tasks: before }, 409); }
-      body.line = same[0].line;
-    }
-    const m = TASK_LINE.exec(lines[body.line]);
-    if (!m) { rememberTasks(before); return json({ error: { code: 'conflict' }, tasks: before }, 409); }
-    lines[body.line] = m[1] + 'x' + m[2];
+    const r = change(lines, before);
+    if (r.error) { remember(before); return json({ error: r.error, [key]: before }, 409); }
+    if (r.unchanged) { remember(before); return json({ ok: true, [key]: before }, 200); }
     const eol = /\r\n/.test(file.text) ? '\r\n' : '\n';
     const text = lines.join(eol);
+    // 書き換えで行が消えたり空になったりしていないか、念のため確かめる
+    if (!text.trim() || lines.length < splitLines(file.text).length) return json({ error: { code: 'internal' } }, 500);
     const res = await fetch(cfg.url, {
       method: 'PUT',
       headers: { ...cfg.headers, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
       body: JSON.stringify({
-        message: 'タスク: ' + body.text.slice(0, 60) + ' を完了（ボードから）',
+        message: r.message,
         content: b64encode(text),
         sha: file.sha,
         ...(cfg.branch ? { branch: cfg.branch } : {}),
       }),
     }).catch(() => null);
     if (res && res.ok) {
-      const after = parseTasks(text);
-      rememberTasks(after);
-      return json({ ok: true, tasks: after }, 200);
+      const after = parse(text);
+      remember(after);
+      return json({ ok: true, [key]: after }, 200);
     }
     if (res && (res.status === 409 || res.status === 422) && attempt === 0) continue; // sha が古い
     return json({ error: { code: res ? (res.status === 403 || res.status === 404 ? 'tasks_write_forbidden' : githubErrorCode(res.status)) : 'fetch_failed' } }, 502);
   }
   return json({ error: { code: 'conflict' } }, 409);
+}
+
+// 完了にする: lines を書き換え、コミットメッセージを返す
+function markDone(line, text) {
+  return (lines, before) => {
+    // 送られてきた行が、いまも同じ文字の「まだ」のタスクか確かめる
+    let at = line;
+    const item = before.items.find((it) => it.line === at);
+    if (!item || item.text !== text) {
+      // 行がずれただけなら、同じ文字のタスクが1つだけあるときに限ってそちらを使う
+      const same = before.items.filter((it) => it.text === text);
+      if (same.length !== 1) return { error: { code: 'conflict' } };
+      at = same[0].line;
+    }
+    const m = TASK_LINE.exec(lines[at]);
+    if (!m) return { error: { code: 'conflict' } };
+    lines[at] = m[1] + 'x' + m[2];
+    return { message: 'タスク: ' + text.slice(0, 60) + ' を完了（ボードから）' };
+  };
+}
+
+// 追加する内容を確かめて整える
+function checkAdd(body) {
+  if (typeof body.text !== 'string' || typeof body.group !== 'string') return { error: { code: 'bad_request' } };
+  const text = body.text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const group = body.group.trim();
+  if (!text) return { error: { code: 'empty_text' } };
+  if ([...text].length > MAX_TEXT) return { error: { code: 'text_too_long' } };
+  let due = null;
+  if (body.due != null && body.due !== '') {
+    const m = typeof body.due === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(body.due);
+    const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return { error: { code: 'bad_due' } };
+    due = body.due;
+  }
+  const line = '- [ ] ' + text + (due ? ' 📅 ' + due : '');
+  // 足した行をボードが読むと同じ文字・同じ期限になるか（記号や日付が入っていると変わる）
+  const back = parseTasks('## ' + group + '\n' + line).items[0];
+  if (!back || back.text !== text || back.due !== due) return { error: { code: 'bad_text' } };
+  return { text, group, due, line };
+}
+
+// 追加する: 見出しの中の最後のタスク（なければ見出し）の次の行に足す
+function addTask(add) {
+  return (lines, before) => {
+    if (before.items.some((it) => it.text === add.text)) return { error: { code: 'duplicate' } };
+    let head = -1, end = lines.length, inCode = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*(```|~~~)/.test(lines[i])) { inCode = !inCode; continue; }
+      if (inCode) continue;
+      const h = HEADING.exec(lines[i]);
+      if (!h) continue;
+      if (head >= 0) { end = i; break; }
+      if (h[1].trim() === add.group) head = i;
+    }
+    if (head < 0) return { error: { code: 'group_not_found' } };
+    let at = head + 1;
+    for (let i = head + 1; i < end; i++) if (ANY_TASK.test(lines[i])) at = i + 1;
+    lines.splice(at, 0, add.line);
+    return { message: 'タスク: ' + add.text + ' を追加（ボードから）' };
+  };
 }
 
 async function readFile(cfg) {
@@ -97,7 +171,7 @@ function b64encode(text) {
   return btoa(bin);
 }
 
-function json(body, status) {
+export function json(body, status) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store, private', 'x-content-type-options': 'nosniff' },

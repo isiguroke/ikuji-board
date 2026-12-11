@@ -144,6 +144,27 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:baseline;
 .task.checking .task-due { color:var(--ink-2) }
 .task.sending { cursor:default; opacity:.6 }
 .task-msg { color:var(--over); font-size:.8em; padding-bottom:.4em }
+/* タスクの追加: 見出しの右の「＋ 追加」から開く */
+.p-add { flex:none; font:inherit; font-size:.95em; font-weight:700; color:var(--ink-2); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.15em .6em; margin-left:.3em; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.p-add[hidden] { display:none }
+.p-count + .p-add { margin-left:.6em }
+
+/* 植物: 左に今日あげる（遅れている順）、右にこれから。名前は省略せず折り返す */
+.plants { font-size:clamp(14px, min(1.9vw, 3.1vh), 34px); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:calc(var(--pad) * .5) calc(var(--pad) * .6) }
+.plant { display:flex; align-items:center; gap:.6em; padding:.42em 0; line-height:1.35; cursor:pointer; border-radius:.3em; -webkit-tap-highlight-color:transparent }
+.plant::before { content:""; flex:none; width:.75em; height:.75em; border:2px solid var(--muted); border-radius:50% }
+.plant-name { flex:1; min-width:0; overflow-wrap:anywhere }
+.plant-when { flex:none; font-family:var(--f-num); font-size:.78em; font-weight:600; color:var(--ink-2); text-align:right; white-space:nowrap }
+.plant.today::before { border-color:var(--warn) }
+.plant.today .plant-when { color:var(--warn) }
+.plant.late::before { border-color:var(--over) }
+.plant.late .plant-when { color:var(--over) }
+.p-later .plant-name { color:var(--ink-2) }
+.plant:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
+.plant.checking::before { background:var(--c-feed); border-color:var(--c-feed) }
+.plant.checking .plant-name { color:var(--muted) }
+.plant.checking .plant-when { color:var(--c-feed) }
+.plant.sending { cursor:default; opacity:.6 }
 
 /* 今日の予定（全件） */
 .day { display:flex; align-items:baseline; gap:.8em; padding:.38em 0; line-height:1.35 }
@@ -200,7 +221,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
 .sheet h2 { margin:0; font-size:1.4em }
 .sheet p { margin:0; color:var(--ink-2); line-height:1.6 }
 .sheet label { display:flex; flex-direction:column; gap:6px }
-.sheet input { font:inherit; font-family:var(--f-num); font-size:max(16px, .9em); color:var(--ink); background:var(--bg); border:1px solid var(--muted); border-radius:8px; padding:.6em .8em; width:100% }
+.sheet input, .sheet select { font:inherit; font-family:var(--f-num); font-size:max(16px, .9em); color:var(--ink); background:var(--bg); border:1px solid var(--muted); border-radius:8px; padding:.6em .8em; width:100% }
 .sheet .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end }
 .sheet button { font:inherit; color:var(--ink-2); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.4em .9em; cursor:pointer }
 .sheet .primary { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:700 }
@@ -220,6 +241,8 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:center }
   .dash { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-template-areas:"weather" "agenda" "tasks" }
   .p-agenda { max-height:30vh }
+  .plants { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+  .p-due { max-height:55vh }
 }
 
 /* container query 非対応の古いブラウザ向けの近似 */
@@ -247,6 +270,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <nav class="tabs" role="tablist" aria-label="表示の切り替え">
       <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">育児</button>
       <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1">ダッシュボード</button>
+      <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
     </nav>
     <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
@@ -293,7 +317,7 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
 
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
     <section class="panel p-tasks" aria-labelledby="h-tasks">
-      <h2 class="p-title" id="h-tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.8-5"/></svg>タスク<span class="p-count" id="task-count"></span></h2>
+      <h2 class="p-title" id="h-tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.8-5"/></svg>タスク<span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="タスクを追加" hidden>＋ 追加</button></h2>
       <ul class="p-list" id="task-list"></ul>
     </section>
     <section class="panel p-weather" aria-labelledby="h-weather">
@@ -303,6 +327,17 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
     <section class="panel p-agenda" aria-labelledby="h-agenda">
       <h2 class="p-title" id="h-agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>今日の予定<span class="p-count" id="day-count"></span></h2>
       <ul class="p-list" id="day-list"></ul>
+    </section>
+  </div>
+
+  <div class="view plants" id="v-plants" role="tabpanel" aria-labelledby="tab-plants" hidden>
+    <section class="panel p-due" aria-labelledby="h-plant-due">
+      <h2 class="p-title" id="h-plant-due"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>今日あげる<span class="p-count" id="plant-due-count"></span></h2>
+      <ul class="p-list" id="plant-due"></ul>
+    </section>
+    <section class="panel p-later" aria-labelledby="h-plant-later">
+      <h2 class="p-title" id="h-plant-later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 13c0-4 3-7 7-7 0 4-3 7-7 7zM12 15c0-3-2.5-5.5-6-5.5 0 3 2.5 5.5 6 5.5z"/></svg>これから<span class="p-count" id="plant-later-count"></span></h2>
+      <ul class="p-list" id="plant-later"></ul>
     </section>
   </div>
 
@@ -328,6 +363,26 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       <button type="button" id="clear-btn">URLを消去</button>
       <button type="button" id="close-btn">閉じる</button>
       <button type="submit" class="primary">保存して表示</button>
+    </div>
+  </form>
+</div>
+
+<div class="settings" id="add-box" hidden>
+  <form class="sheet" id="add-form" autocomplete="off">
+    <h2>タスクを追加</h2>
+    <label for="add-text">やること（20字くらいまで）
+      <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例: おしりふきを買う">
+    </label>
+    <label for="add-group">グループ
+      <select id="add-group"></select>
+    </label>
+    <label for="add-due">期限（なければ空欄）
+      <input type="date" id="add-due">
+    </label>
+    <div class="msg" id="add-msg"></div>
+    <div class="row">
+      <button type="button" id="add-cancel">やめる</button>
+      <button type="submit" class="primary" id="add-submit">追加する</button>
     </div>
   </form>
 </div>
@@ -500,6 +555,8 @@ var data = null, lastOk = 0, lastErr = null, isDemo = false;
 var mode = null, cal = null, serverBirthday = '';
 // ダッシュボード用: tasks = GitHub の Markdown から読んだタスク、weather = Open-Meteo の天気（どちらも Cloudflare 版だけ）
 var tasks = null, weather = null;
+// 植物タブ用: GitHub の plants.md から読んだ植物（Cloudflare 版だけ）
+var plants = null;
 function birthday(){ return lsGet(BKEY) || serverBirthday; }
 
 /* ---------- 予定 ---------- */
@@ -564,6 +621,7 @@ function renderTasks(now){
   var list = $('#task-list'), count = $('#task-count');
   list.textContent = ''; count.textContent = '';
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
+  $('#task-add').hidden = !!(why || tasks.error);
   if (why){ addLi(list, 'msg-line', why); return; }
   if (tasks.error){ addLi(list, 'msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return; }
   var items = tasks.items || [];
@@ -644,6 +702,159 @@ $('#task-list').addEventListener('keydown', function(e){
 });
 $('#task-list').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; });
 $('#task-list').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list')) focusKey = ''; }, 0); });
+
+/* ---------- タスクを追加する ---------- */
+// 見出しは tasks.md の決まりで5つに固定（family-tasks の README）
+var GROUPS = ['手続き', '育児', '買い物', '家', 'その他'], GKEY = 'ikuji-board-add-group', adding = false;
+GROUPS.forEach(function(g){ var o = document.createElement('option'); o.value = o.textContent = g; $('#add-group').appendChild(o); });
+var ADD_ERR = { empty_text:'やることを入れてください', text_too_long:'40字までにしてください', bad_due:'期限の日付が正しくありません',
+  bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります',
+  group_not_found:'tasks.md にそのグループの見出しがありません' };
+function openAdd(){
+  $('#add-text').value = ''; $('#add-due').value = ''; $('#add-msg').textContent = '';
+  var g = lsGet(GKEY); $('#add-group').value = GROUPS.indexOf(g) >= 0 ? g : 'その他';
+  $('#add-box').hidden = false; gear.classList.remove('show');
+  setTimeout(function(){ $('#add-text').focus(); }, 50);
+}
+function closeAdd(){ if (adding) return; $('#add-box').hidden = true; var b = $('#task-add'); if (!b.hidden) b.focus(); }
+$('#task-add').addEventListener('click', openAdd);
+$('#add-cancel').addEventListener('click', closeAdd);
+$('#add-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  if (adding) return;
+  var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), group = $('#add-group').value, due = $('#add-due').value;
+  var msg = $('#add-msg');
+  if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
+  lsSet(GKEY, group);
+  function done(err){
+    adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = '追加する';
+    if (err){ msg.textContent = err; render(); return; }
+    closeAdd(); render();
+  }
+  adding = true; $('#add-submit').disabled = true; $('#add-submit').textContent = '保存中…'; msg.textContent = '';
+  if (isDemo){
+    var items = tasks.items, at = items.length;
+    for (var i = 0; i < items.length; i++) if (items[i].group === group) at = i + 1;
+    if (items.some(function(x){ return x.text === text; })) return done(ADD_ERR.duplicate);
+    items.splice(at, 0, { text:text, due:due || null, group:group, line:1000 + items.length });
+    return done('');
+  }
+  fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'add', text:text, group:group, due:due || null }) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
+        var code = j && j.error && j.error.code;
+        if (!res.ok) throw new Error(ADD_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '追加できませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ done(''); }, function(e){ done(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+});
+
+/* ---------- 植物の水やり ---------- */
+// 最後にあげた日（📅）＋ 何日おき（💧）が今日以前なら「今日あげる」。📅がなければ今日あげる
+var plantPend = {}, plantMsg = '', plantMsgTimer = null, plantFocus = '';
+function plantKey(p){ return p.line + '\t' + p.name; }
+function plantDue(p, today){
+  if (!p.last) return { late:0, due:today };
+  var l = ymdDay(p.last);
+  if (l == null || !p.every) return null; // 何日おきか書いていない
+  var d = new Date(l); d.setDate(d.getDate() + p.every);
+  var due = d.getTime();
+  return { late:Math.round((today - due) / 86400000), due:due };
+}
+function renderPlants(now){
+  var dueList = $('#plant-due'), laterList = $('#plant-later');
+  dueList.textContent = ''; laterList.textContent = '';
+  $('#plant-due-count').textContent = ''; $('#plant-later-count').textContent = '';
+  var why = unavailable(plants, 'TASKS_GITHUB_REPO');
+  if (why){ addLi(dueList, 'msg-line', why); return; }
+  if (plants.error){ addLi(dueList, 'msg-line', PLANT_ERR[plants.error.code] || TASK_ERR[plants.error.code] || '植物を読み込めません'); return; }
+  var today = dayStart(now), groups = [], due = [], later = [];
+  (plants.items || []).forEach(function(p, i){
+    if (groups.indexOf(p.group) < 0) groups.push(p.group);
+    var d = plantDue(p, today), row = { p:p, d:d, i:i };
+    if (d && d.late >= 0) due.push(row); else later.push(row);
+  });
+  // 置き場所（見出し）ごと。今日あげるは遅れている順、これからは近い順
+  function gi(r){ return groups.indexOf(r.p.group); }
+  due.sort(function(a, b){ return gi(a) - gi(b) || b.d.late - a.d.late || a.i - b.i; });
+  later.sort(function(a, b){ return gi(a) - gi(b) || (a.d ? a.d.due : 1e15) - (b.d ? b.d.due : 1e15) || a.i - b.i; });
+  $('#plant-due-count').textContent = due.length ? due.length + '鉢' : '';
+  $('#plant-later-count').textContent = later.length ? later.length + '鉢' : '';
+  if (plantMsg) addLi(dueList, 'task-msg', plantMsg);
+  if (!due.length) addLi(dueList, 'msg-line', (plants.items || []).length ? '今日あげる植物はありません' : 'plants.md に植物がありません');
+  function draw(list, rows, isDue){
+    var group = null;
+    rows.forEach(function(r){
+      if (r.p.group !== group){ group = r.p.group; if (group) addLi(list, 'group', group); }
+      var cls = 'plant', label;
+      if (isDue){ cls += r.d.late > 0 ? ' late' : ' today'; label = r.d.late > 0 ? r.d.late + '日遅れ' : '今日'; }
+      else if (!r.d) label = '💧の日数なし';
+      else { var left = -r.d.late; label = left === 1 ? 'あした' : 'あと' + left + '日（' + md(r.d.due) + '）'; }
+      var key = plantKey(r.p), pd = plantPend[key];
+      if (pd){ cls += ' checking' + (pd.state === 'send' ? ' sending' : ''); label = pd.state === 'send' ? '保存中…' : '水やり済みに（タップで取り消し）'; }
+      var el = addLi(list, cls, [['plant-name', r.p.name], ['plant-when', label]]);
+      el.setAttribute('data-key', key);
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', r.p.name + '、' + label + (pd ? '' : '（押すと今日水やりしたことにします）'));
+    });
+  }
+  draw(dueList, due, true);
+  draw(laterList, later, false);
+  if (!later.length) addLi(laterList, 'msg-line', 'ありません');
+  fitList(dueList, 'plant'); fitList(laterList, 'plant');
+  if (plantFocus){ var f = $('#v-plants').querySelector('[data-key="' + cssEsc(plantFocus) + '"]'); if (f) f.focus(); }
+}
+var PLANT_ERR = { tasks_not_found:'plants.md が見つかりません（PLANTS_GITHUB_PATH）', conflict:'plants.md が書き換えられていたので、読み直しました' };
+function showPlantMsg(m){
+  plantMsg = m; clearTimeout(plantMsgTimer);
+  plantMsgTimer = setTimeout(function(){ plantMsg = ''; render(); }, 10000);
+}
+// 押してから4秒は取り消せる。そのあと GitHub の plants.md のその行の📅を今日にする
+function togglePlant(key){
+  var pd = plantPend[key];
+  if (pd && pd.state === 'send') return;
+  if (pd){ clearTimeout(pd.timer); delete plantPend[key]; render(); return; }
+  var p = ((plants && plants.items) || []).filter(function(x){ return plantKey(x) === key; })[0];
+  if (!p) return;
+  plantPend[key] = { state:'wait', line:p.line, name:p.name, timer:setTimeout(function(){ commitPlant(key); }, 4000) };
+  render();
+}
+function commitPlant(key){
+  var pd = plantPend[key];
+  if (!pd) return;
+  pd.state = 'send'; render();
+  function finish(msg){ delete plantPend[key]; if (msg) showPlantMsg(msg); render(); }
+  if (isDemo){
+    var t = new Date();
+    plants.items.forEach(function(x){ if (plantKey(x) === key) x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); });
+    return finish('');
+  }
+  fetch('api/plants', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'water', line:pd.line, name:pd.name }) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j && j.plants) plants = j.plants; // 読み直した植物で置き換える
+        var code = j && j.error && j.error.code;
+        if (!res.ok) throw new Error(PLANT_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+}
+$('#v-plants').addEventListener('click', function(e){
+  var li = e.target.closest && e.target.closest('.plant');
+  if (li) togglePlant(li.getAttribute('data-key'));
+});
+$('#v-plants').addEventListener('keydown', function(e){
+  var li = e.target.closest && e.target.closest('.plant');
+  if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); togglePlant(li.getAttribute('data-key')); }
+});
+$('#v-plants').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.plant'); plantFocus = li ? li.getAttribute('data-key') : ''; });
+$('#v-plants').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#v-plants')) plantFocus = ''; }, 0); });
 
 function renderDay(now){
   var list = $('#day-list'), count = $('#day-count');
@@ -735,10 +946,10 @@ $('#weather').addEventListener('wheel', function(e){
 }, { passive:false });
 
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
-var VKEY = 'ikuji-board-view', view = 'board';
+var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['board', 'dash', 'plants'];
 function setView(v, save){
-  view = v === 'dash' ? 'dash' : 'board';
-  ['board', 'dash'].forEach(function(name){
+  view = VIEWS.indexOf(v) >= 0 ? v : 'board';
+  VIEWS.forEach(function(name){
     var on = name === view, tab = $('#tab-' + name);
     $('#v-' + name).hidden = !on;
     tab.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -750,8 +961,8 @@ function setView(v, save){
 Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
   b.addEventListener('click', function(){ setView(b.getAttribute('data-view'), true); });
 });
-// URL の #dash / #board で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
-function viewFromHash(){ var h = location.hash.slice(1); return h === 'dash' || h === 'board' ? h : ''; }
+// URL の #board / #dash / #plants で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
+function viewFromHash(){ var h = location.hash.slice(1); return VIEWS.indexOf(h) >= 0 ? h : ''; }
 window.addEventListener('hashchange', function(){ var h = viewFromHash(); if (h) setView(h, true); });
 
 function render(){
@@ -798,6 +1009,7 @@ function render(){
   renderAgenda(now);
   // ダッシュボード（隠れているあいだは「ほか○件」の計算だけ飛ばす）
   renderTasks(now); renderDay(now); renderWeather(now);
+  renderPlants(now);
 }
 
 /* ---------- 取得（2分ごと。失敗したら間隔をのばす） ---------- */
@@ -823,7 +1035,7 @@ function fail(e){
 }
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!plants || !plants.demo) plants = demoPlants(); weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   if (mode === 'direct') return pollDirect();
   // まず Cloudflare 版の /api/data を試す。JSON が返らなければ（GitHub Pages やローカル）直接読む版に切り替える
   fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
@@ -839,6 +1051,7 @@ function poll(){
         if (!res.ok) throw new Error(feedError(j && j.error && j.error.code, res.status));
         cal = j.calendar || null;
         tasks = j.tasks || null;
+        plants = j.plants || null;
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
         var p = j.piyolog || {};
@@ -856,7 +1069,7 @@ function poll(){
     });
 }
 function pollDirect(){
-  cal = null; tasks = null; weather = null; // 直接読む版には予定・タスク・天気がない
+  cal = null; tasks = null; plants = null; weather = null; // 直接読む版には予定・タスク・植物・天気がない
   var url = store.get();
   if (!url){ data = null; lastErr = 'データフィードURLが未設定です'; render(); openSettings(); return; }
   fetch(url, { credentials:'omit', referrerPolicy:'no-referrer' })
@@ -915,6 +1128,19 @@ function demoTasks(){
     { text:'ベビーバスを片づける', due:null, group:'家' }
   ] };
 }
+function demoPlants(){
+  var t = dayStart(Date.now());
+  function ymd(n){ var d = new Date(t + (n + .5) * 86400000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  return { demo:true, items:[
+    { name:'パキラ', every:21, last:ymd(-25), group:'室内', line:1 },
+    { name:'ビカクシダ', every:10, last:ymd(-10), group:'室内', line:2 },
+    { name:'ディディモクレナ・トランカツラ', every:4, last:ymd(-6), group:'室内', line:3 },
+    { name:'ピレア・ペペロミオイデス（大）', every:7, last:ymd(-3), group:'室内', line:4 },
+    { name:'ピレア・ペペロミオイデス（小）', every:7, last:null, group:'室内', line:5 },
+    { name:'ローズマリー', every:7, last:ymd(-6), group:'外', line:7 },
+    { name:'ホワイトセージ', every:7, last:ymd(-1), group:'外', line:8 }
+  ] };
+}
 function demoWeather(){
   var now = Date.now(), h0 = Math.floor(now / HOUR) * HOUR, hours = [];
   var codes = [1, 1, 2, 2, 3, 3, 61, 61, 3, 2, 1, 1];
@@ -930,7 +1156,7 @@ function demoWeather(){
 /* ---------- 設定 ---------- */
 var gear = $('#open-settings'), hideTimer = null;
 function revealGear(focus){
-  if (!$('#settings').hidden) return;
+  if (!$('#settings').hidden || !$('#add-box').hidden) return;
   gear.classList.add('show');
   if (focus) gear.focus();
   clearTimeout(hideTimer);
@@ -940,24 +1166,27 @@ document.addEventListener('pointermove', function(){ revealGear(false); });
 document.addEventListener('touchstart', function(){ revealGear(false); }, { passive:true });
 document.addEventListener('keydown', function(e){
   if (!$('#settings').hidden){ if (e.key === 'Escape') closeSettings(); return; }
+  if (!$('#add-box').hidden){ if (e.key === 'Escape') closeAdd(); return; }
   // 1時間ごとの天気にフォーカスがあるときは、左右でスクロールする
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.activeElement && document.activeElement.classList.contains('wx-hours')){
     e.preventDefault();
     document.activeElement.scrollBy({ left:(e.key === 'ArrowLeft' ? -1 : 1) * document.activeElement.clientWidth * .6, behavior:'smooth' });
     return;
   }
-  // リモコンの左右でタブを切り替える
+  // リモコンの左右でタブを切り替える（端で止まる）
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){
     e.preventDefault();
     var onTab = document.activeElement && document.activeElement.getAttribute('role') === 'tab';
-    setView(e.key === 'ArrowLeft' ? 'board' : 'dash', true);
+    var vi = VIEWS.indexOf(view) + (e.key === 'ArrowLeft' ? -1 : 1);
+    setView(VIEWS[Math.max(0, Math.min(VIEWS.length - 1, vi))], true);
     if (onTab) $('#tab-' + view).focus();
     revealGear(false);
     return;
   }
-  // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）
+  // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋ 追加」
   if (view === 'dash' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
     var rows = Array.prototype.slice.call(document.querySelectorAll('#task-list .task'));
+    if (!$('#task-add').hidden) rows.unshift($('#task-add'));
     if (rows.length){
       e.preventDefault();
       var at = rows.indexOf(document.activeElement);
@@ -966,8 +1195,19 @@ document.addEventListener('keydown', function(e){
       return;
     }
   }
+  // 植物では上下で植物を選ぶ（今日あげる → これから の順）
+  if (view === 'plants' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-plants .plant'));
+    if (prow.length){
+      e.preventDefault();
+      var pat = prow.indexOf(document.activeElement);
+      prow[pat < 0 ? 0 : Math.max(0, Math.min(prow.length - 1, pat + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+      revealGear(false);
+      return;
+    }
+  }
   var a = document.activeElement;
-  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task'))));
+  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add')));
 });
 // 大きさが変わったら「ほか○件」を数え直す
 var resizeTimer = null;
