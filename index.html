@@ -35,10 +35,12 @@
   /* 字の大きさは全タブ共通の3段: 本文 --fs（タブのメニュー・見出し・行）、小 --fs-s（件数・期限・時刻・グループ名）、大きい数字（時計・気温・経過時間） */
   --fs:clamp(14px, min(1.2vw, 2.15vh), 26px);
   --fs-s:calc(var(--fs) * .8);
+  --inset:calc(var(--fs) * 2); /* カードの左右の内側。時計と日付もこの分だけ内に入れて、カードの中の字と左右の端をそろえる */
   --small:var(--fs-s);
   --ease:cubic-bezier(.16,1,.3,1); /* beUI の ease-out */
 }
 * { box-sizing:border-box }
+[hidden] { display:none !important } /* display を指定した部品（デモの札など）でも、hidden を付けたら必ず隠す */
 html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); font-variant-numeric:tabular-nums; overflow:hidden; -webkit-text-size-adjust:100% }
 body { line-break:strict; font-kerning:normal }
 /* 見出し・タブ・札などの短い言葉は、かなを字形に合わせて詰める（palt）。長い文は詰めない */
@@ -51,7 +53,8 @@ body { line-break:strict; font-kerning:normal }
 
 /* 見出しの行: 時計（左）・タブ（まんなか）・日付（右） */
 header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1em; font-size:var(--fs); color:var(--muted) }
-.date { justify-self:end; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.25em .5em; min-width:0; font-weight:500 }
+.clock { margin-left:var(--inset) }
+.date { margin-right:var(--inset); justify-self:end; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.25em .5em; min-width:0; font-weight:500 }
 .date > span { white-space:nowrap }
 
 /* 時計（Digit Swap）: 桁ごとの枠。変わった桁だけ、古い数字が上へ抜け、新しい数字が下から入る
@@ -92,13 +95,13 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 
 /* こども: ミルク・睡眠・おむつの3枚。円は前回からタイマーを「いつもの間隔」でかけたもの */
 .cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:var(--gap); min-height:0 }
-.card { container:card / size; min-width:0; min-height:0; overflow:hidden; padding:calc(var(--pad) * .75) }
+.card { container:card / size; min-width:0; min-height:0; overflow:hidden; padding:calc(var(--pad) * .75) var(--inset) }
 #c-feed { --c:var(--c-feed) }
 #c-sleep { --c:var(--c-sleep) }
 #c-diaper { --c:var(--c-diaper) }
 
 /* お風呂: 3枚の下の、低いカード1枚 */
-.bath { display:flex; align-items:center; gap:1em; min-width:0; padding:1em 2em; font-size:var(--fs); color:var(--muted); white-space:nowrap; overflow:hidden }
+.bath { display:flex; align-items:center; gap:1em; min-width:0; padding:1em var(--inset); font-size:var(--fs); color:var(--muted); white-space:nowrap; overflow:hidden }
 .bath-t { font-weight:500; color:var(--ink) }
 .bath-v { display:inline-flex; align-items:center; gap:.375em; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--ink-2); background:transparent; border:1px solid var(--line-2); border-radius:999px }
 .bath.done .bath-v { color:#34d399; background:rgba(0,190,106,.1); border-color:rgba(0,190,106,.3) } /* Badge の success */
@@ -150,7 +153,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .p-tasks { grid-area:tasks }
 .p-weather { grid-area:weather }
 .p-agenda { grid-area:agenda }
-.panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em 2em; overflow:hidden }
+.panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em var(--inset); overflow:hidden }
 /* CardHeader: 題（font-medium）と、右に件数・ボタン（CardAction） */
 .p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1em; font-weight:500; line-height:1.375; color:var(--ink); white-space:nowrap }
 .p-count { margin-left:auto; font-size:var(--fs-s); font-weight:400; color:var(--muted) }
@@ -278,11 +281,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   header { grid-template-columns:auto 1fr }
   .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
   .cards { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(3, minmax(0,1fr)); row-gap:var(--gap) }
-  .tabs { grid-column:1 / -1; grid-row:2; justify-self:center }
+  .tabs { grid-column:1 / -1; grid-row:2; justify-self:stretch } /* タブの帯を、下のカードと同じ左右の端までのばす */
+  .tabs button { flex:1; display:flex; justify-content:center }
   .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-template-areas:"weather" "agenda" "tasks" }
   .p-agenda { max-height:30vh }
-  .panel { padding:1.25em 1.25em } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
-  .bath { padding:.875em 1.25em }
+  :root { --inset:calc(var(--fs) * 1.25) } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
+  .panel { padding:1.25em var(--inset) }
+  .bath { padding:.875em var(--inset) }
   .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
   .p-due { max-height:55vh }
   #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
