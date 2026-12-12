@@ -5,89 +5,122 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#121211">
+<meta name="theme-color" content="#121212">
 <title>ダッシュボード</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500..800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400..700&display=swap">
 <style>
-/* 1画面固定。上に小さめの時計、まんなかに「ミルク・睡眠・おむつ」の3枚（今日の予定はダッシュボードにだけ出す）。
-   各カードの円は、前回からタイマーを「いつもの間隔」でかけたもの。色の面積が残り時間で、なくなったら「いつもならそろそろ」。
-   カードが縦長なら「見出し→円→経過時間→目安」の縦積み、横長なら円の右に文字。暗い部屋向けの単一ダークテーマ。 */
+/* 1画面固定。上に時計・タブ・日付、その下に選んだタブの中身。暗い部屋向けの単一ダークテーマ。
+   部品は beUI（https://beui.dev）の見た目と動きを、ビルドなしの CSS と ES5 で移したもの（README「部品」）
+   - Tabs（pill）: 選んだタブの下を白い丸がすべって動く（.tabs-ind）
+   - Card（muted）: 一段明るい面・角丸・内側 1.5em（.panel・.card・.bath）
+   - Checkbox: 角丸の四角。済みにすると白く塗られ、チェックが左から描かれる
+   - Animated Badge: 期限・件数・デモの札（.chip・.task-due・.plant-when）。注意は warning、遅れは danger
+   - Button: 主ボタンは白い丸、ほかは枠だけ。押すと 0.97 に縮む
+   - Digit Swap: 時計の数字は、変わった桁だけ下から転がって入れ替わる
+   色は beUI のダークテーマ（--background #151515・--card #1c1c1c・--muted-foreground・--border 白5%・warning・danger） */
 :root {
   color-scheme: dark;
-  --bg:#121211; --ink:#f3f2ee; --ink-2:#a8a7a1; --muted:#8a8882; /* 薄い字もパネルの上で 4.5:1 以上 */ --line:#2a2a28;
-  --face:#1c1c1b; --tick:#3d3d39;
-  --c-feed:#4c9cf0; --c-sleep:#a58cf2; --c-diaper:#37b98c;
-  --warn:#f2b84b; --over:#f08470;
-  --font:"Manrope","Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+  --bg:#151515; --face:#1c1c1c; /* --background・--card */
+  --line:rgba(255,255,255,.05); --line-2:rgba(255,255,255,.1); /* --border・--border-strong */
+  --tick:#333;
+  --ink:#f2f2f2; --ink-2:#b4b4b4; --muted:#868686; /* --foreground・その間・--muted-foreground */
+  --c-feed:#4c9cf0; --c-sleep:#a58cf2; --c-diaper:#37b98c; /* ミルク・睡眠・おむつ */
+  --accent:#00dfe1; /* いまの予定 */
+  --warn:#f9a300; --warn-ink:#fbbf24; --over:#ee343b; --over-ink:#ff6b6b; /* warning・danger（字は読みやすい明るさ） */
+  --font:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
   --pad:clamp(16px, 4vmin, 72px);
-  --gap:calc(var(--pad) * .5);     /* パネルどうし・段どうしのすき間 */
-  --inset:calc(var(--pad) * .55);  /* パネルの内側（上下左右おなじ） */
-  --small:clamp(13px, min(1.8vw, 2.8vh), 30px);
+  --gap:calc(var(--pad) * .75); /* カードどうしの間 */
+  --radius:clamp(12px, calc(var(--pad) * .4), 28px); /* Card の rounded-2xl */
+  /* 字の大きさは全タブ共通の3段: 本文 --fs（タブのメニュー・見出し・行）、小 --fs-s（件数・期限・時刻・グループ名）、大きい数字（時計・気温・経過時間） */
+  --fs:clamp(14px, min(1.2vw, 2.15vh), 26px);
+  --fs-s:calc(var(--fs) * .8);
+  --small:var(--fs-s);
+  --ease:cubic-bezier(.16,1,.3,1); /* beUI の ease-out */
 }
 * { box-sizing:border-box }
-html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); overflow:hidden; -webkit-text-size-adjust:100% }
+html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); font-variant-numeric:tabular-nums; overflow:hidden; -webkit-text-size-adjust:100% }
+body { line-break:strict; font-kerning:normal }
+/* 見出し・タブ・札などの短い言葉は、かなを字形に合わせて詰める（palt）。長い文は詰めない */
+.tabs, .p-title, .title, .group, .chip, .task-due, .plant-when, .bath-t, .bath-v, .task-tag, .sheet h2, .sheet button, .date { font-feature-settings:"palt" 1 }
 
 .screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); grid-auto-rows:auto; /* 3行目（知らせ）は出ているときだけ */ row-gap:var(--gap);
-  padding:calc(var(--pad) * .7 + env(safe-area-inset-top,0px)) calc(var(--pad) + env(safe-area-inset-right,0px)) calc(var(--pad) * .6 + env(safe-area-inset-bottom,0px)) calc(var(--pad) + env(safe-area-inset-left,0px));
+  padding:calc(var(--pad) * .875 + env(safe-area-inset-top,0px)) calc(var(--pad) * 1.25 + env(safe-area-inset-right,0px)) calc(var(--pad) * .875 + env(safe-area-inset-bottom,0px)) calc(var(--pad) * 1.25 + env(safe-area-inset-left,0px));
   transition:transform 1s ease }
 .night .screen { filter:brightness(.7) }
 
 /* 見出しの行: 時計（左）・タブ（まんなか）・日付（右） */
-header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1em; font-size:clamp(14px, min(2vw, 3.2vh), 36px); color:var(--ink-2) }
-.clock { justify-self:start }
-.date { justify-self:end }
-.tabs { align-self:center; display:flex; gap:.2em; padding:.2em; border:1px solid var(--line); border-radius:999px; font-size:.8em }
-.tabs button { font:inherit; font-weight:700; color:var(--muted); background:transparent; border:0; border-radius:999px; padding:.3em 1em; cursor:pointer; white-space:nowrap }
-.tabs button svg { display:block; width:1.3em; height:1.3em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round } /* ダッシュボードは家のアイコン。高さはほかのタブの字と同じ */
-#tab-dash { padding-top:0; padding-bottom:0 }
-.tabs button[aria-selected="true"] { color:var(--ink); background:var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.06) } /* 選んだタブは一段明るい面と上の細い光 */
+header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1em; font-size:var(--fs); color:var(--muted) }
+.date { justify-self:end; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.25em .5em; min-width:0; font-weight:500 }
+.date > span { white-space:nowrap }
 
-/* 切り替える2つの画面 */
+/* 時計（Digit Swap）: 桁ごとの枠。変わった桁だけ、古い数字が上へ抜け、新しい数字が下から入る
+   Noto Sans JP（600）の数字は送り幅 .58em・字の左右の空き .04em、コロンは送り幅 .31em・左右の空き .06em で、
+   コロンの点の中心は数字の中心より .11em 低い。そのまま並べると「数字:数字」の間だけ広く、コロンが下がって見えるので、
+   数字の枠は .56em（左右 .03em ずつ詰める）、コロンの枠は .24em にして左右の空きを数字どうしの間（.06em）にそろえ、.11em 上げる。
+   数字とコロンは同じ高さ・同じ行の高さの枠に入れて、ベースラインを合わせる（overflow:hidden の inline-block はベースラインが下端にずれるため） */
+.clock { justify-self:start; display:flex; align-items:stretch; font-weight:600; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1.1; color:var(--ink) }
+.clock .dg, .clock .sep { position:relative; display:block; height:1.1em; overflow:hidden; text-align:center }
+.clock .dg { width:.56em }
+.clock .dg > span { position:absolute; left:-1em; right:-1em; top:0; bottom:0 }
+.clock .dg .in { animation:dg-in 420ms var(--ease) both }
+.clock .dg .out { animation:dg-out 220ms var(--ease) both }
+.clock .sep { width:.24em; overflow:visible }
+.clock .sep > span { position:absolute; left:-1em; right:-1em; top:-.11em }
+@keyframes dg-in { from { transform:translateY(80%); opacity:0; filter:blur(3px) } }
+@keyframes dg-out { to { transform:translateY(-80%); opacity:0; filter:blur(3px) } }
+
+/* Animated Badge（sm）: 枠と薄い面と字が同じ色の小さな札 */
+.chip { display:inline-flex; align-items:center; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--warn-ink); background:rgba(249,163,0,.1); border:1px solid rgba(249,163,0,.3); border-radius:999px }
+
+/* Tabs（pill）: 面の上に並べ、選んだタブの下を白い丸（.tabs-ind）がすべる */
+.tabs { position:relative; isolation:isolate; align-self:center; display:flex; padding:.25em; font-size:var(--fs); background:var(--face); border:1px solid var(--line); border-radius:999px }
+.tabs-ind { position:absolute; z-index:0; left:0; top:0; width:0; height:0; border-radius:999px; background:var(--ink); pointer-events:none; transition:transform 380ms var(--ease), width 380ms var(--ease) }
+.tabs-ind.still { transition:none }
+.tabs button { position:relative; z-index:1; font:inherit; font-weight:500; line-height:1.5; color:var(--muted); background:transparent; border:0; border-radius:999px; padding:.375em 1em; cursor:pointer; white-space:nowrap; transition:color 200ms var(--ease) }
+.tabs button svg { display:block; width:1.25em; height:1.25em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+#tab-dash { padding-top:.5em; padding-bottom:.5em } /* アイコン（1.25em）の高さを、字の行（1.5em）とそろえる */
+.tabs button[aria-selected="true"] { color:var(--bg) }
+.tabs:not(.ready) button[aria-selected="true"] { background:var(--ink) } /* JS が丸を置くまでの代わり */
+
+/* 切り替える画面 */
 .view { min-height:0; min-width:0; display:grid; grid-template-rows:minmax(0,1fr); grid-auto-rows:auto; row-gap:var(--gap) }
 .view[hidden] { display:none }
-.clock { font-family:var(--font); font-weight:700; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1; color:var(--ink); font-variant-numeric:proportional-nums; letter-spacing:-.01em }
-.clock .colon { margin:0 -.03em; position:relative; top:-.05em } /* Manrope のコロンは左右が広く低めなので、詰めて数字の中央に上げる */
-.date { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.2em .6em; min-width:0 }
-.date > span { white-space:nowrap }
-.chip { font-size:.75em; font-weight:700; color:var(--bg); background:var(--warn); border-radius:.3em; padding:.1em .4em }
 
-.cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:var(--pad); min-height:0 }
-.card { container:card / size; min-width:0; min-height:0; overflow:hidden }
+/* Card（muted）: こどもの3枚・ダッシュボード・ねこ・植物のパネル・お風呂 */
+.card, .panel, .bath { background:var(--face); border:1px solid transparent; border-radius:var(--radius) }
+
+/* こども: ミルク・睡眠・おむつの3枚。円は前回からタイマーを「いつもの間隔」でかけたもの */
+.cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:var(--gap); min-height:0 }
+.card { container:card / size; min-width:0; min-height:0; overflow:hidden; padding:calc(var(--pad) * .75) }
 #c-feed { --c:var(--c-feed) }
 #c-sleep { --c:var(--c-sleep) }
 #c-diaper { --c:var(--c-diaper) }
 
-/* お風呂: 3枚の下の1行。円やグラフは出さず、「今日は済み 18:30」「今日はまだ・前回 きのう 18:30」だけ */
-.bath { display:flex; align-items:center; gap:.6em; min-width:0; background:var(--face); border-radius:min(calc(var(--pad) * .35), 20px); padding:.6em var(--inset); font-size:clamp(14px, min(1.9vw, 3.1vh), 34px); color:var(--ink-2); white-space:nowrap; overflow:hidden }
-.bath svg { width:1.1em; height:1.1em; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-.bath-t { font-size:.85em; font-weight:700 }
-.bath-v { font-weight:700; color:var(--ink) }
-.bath-v::before { content:""; display:inline-block; vertical-align:-.1em; width:.9em; height:.9em; margin-right:.35em; border:2px solid var(--muted); border-radius:50%; box-sizing:border-box }
-.bath.done .bath-v::before { content:"\2713"; border-color:var(--c-diaper); background:var(--c-diaper); color:var(--bg); font-size:.9em; line-height:.85em; text-align:center; font-weight:700 }
+/* お風呂: 3枚の下の、低いカード1枚 */
+.bath { display:flex; align-items:center; gap:1em; min-width:0; padding:1em 2em; font-size:var(--fs); color:var(--muted); white-space:nowrap; overflow:hidden }
+.bath-t { font-weight:500; color:var(--ink) }
+.bath-v { display:inline-flex; align-items:center; gap:.375em; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--ink-2); background:transparent; border:1px solid var(--line-2); border-radius:999px }
+.bath.done .bath-v { color:#34d399; background:rgba(0,190,106,.1); border-color:rgba(0,190,106,.3) } /* Badge の success */
 .bath-s { color:var(--muted); overflow:hidden; text-overflow:ellipsis; min-width:0 }
 
 /* 縦長のカード（横長画面の3列）: 見出し → 円 → 経過時間 → 目安 を中央ぞろえで縦に積む */
 .card-in { height:100%; display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"title" "disc" "big" "note" "sub" "total"; align-content:center; justify-items:center; text-align:center;
   --u:clamp(10px, min(5.5cqw, 4.2cqh), 40px);
-  --d:min(76cqw, calc(100cqh - var(--u) * 12.9 - 16px)); }
+  --d:min(76cqw, calc(100cqh - var(--fs) * 5 - var(--u) * 6 - 16px)); } /* 円の下に字の分（本文2行＋小2行と大きい数字）を残す */
 .txt { display:contents }
-.title { grid-area:title; display:flex; align-items:center; gap:.4em; font-size:calc(var(--u) * 1.3); font-weight:700; line-height:1.2; color:var(--ink-2); white-space:nowrap; max-width:100% }
-.title { position:relative }
-/* 円の上に置くときは、文字だけを円の中心にそろえ、アイコンは文字の左にぶら下げる */
-.title svg { position:absolute; right:100%; margin-right:.4em; width:1em; height:1em; flex:none; fill:none; stroke:var(--c); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-.disc { grid-area:disc; display:block; width:var(--d); height:var(--d); margin:calc(var(--u) * .55) 0 calc(var(--u) * .35) }
-.big { grid-area:big; font-family:var(--font); font-weight:700; font-size:min(calc(var(--u) * 3.6), 20cqw); line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums; letter-spacing:-.02em; max-width:100% }
-.big .unit { font-family:var(--font); font-weight:700; font-size:.38em; letter-spacing:0; margin-left:.08em; color:var(--ink-2) }
-.big .part + .part { margin-left:.15em }
-.big .word { font-family:var(--font); font-weight:700; font-size:.5em; letter-spacing:0 }
-.sub { grid-area:sub; font-size:calc(var(--u) * 1.15); line-height:1.3; margin-top:calc(var(--u) * .35); color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
+.title { grid-area:title; display:flex; align-items:center; gap:.5em; font-size:var(--fs); font-weight:500; line-height:1.25; color:var(--ink); white-space:nowrap; max-width:100% }
+.title::before { content:""; width:.5em; height:.5em; border-radius:50%; background:var(--c); flex:none } /* 3枚の色の点 */
+.disc { grid-area:disc; display:block; width:var(--d); height:var(--d); margin:calc(var(--u) * .6) 0 calc(var(--u) * .4) }
+.big { grid-area:big; font-weight:600; font-size:min(calc(var(--u) * 3.6), 20cqw); line-height:1.1; white-space:nowrap; letter-spacing:-.02em; max-width:100% }
+.big .unit { font-weight:500; font-size:var(--fs); letter-spacing:0; margin-left:.1em; color:var(--muted) }
+.big .part + .part { margin-left:.2em }
+.big .word { font-weight:600; font-size:.5em; letter-spacing:0 }
+.sub { grid-area:sub; font-size:var(--fs); line-height:1.3; margin-top:calc(var(--u) * .3); color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
 .sub:empty::before, .note:empty::before, .total:empty::before { content:"\00a0" }
-/* 直近24時間の合計: 「24時間で 8回・480ml」 */
-.total { grid-area:total; font-size:calc(var(--u) * .95); line-height:1.3; margin-top:calc(var(--u) * .45); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
-.total b { font-weight:700; color:var(--ink-2) }
-/* ミルクのカードだけ「前回 母乳＋ミルク 60ml」。ほかのカードは空行にして、3枚の数字と目安の高さをそろえる */
-.note { grid-area:note; font-size:calc(var(--u) * .95); line-height:1.3; margin-top:calc(var(--u) * .1); color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
+.total { grid-area:total; font-size:var(--fs-s); line-height:1.3; margin-top:calc(var(--u) * .3); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
+.total b { font-weight:600; color:var(--ink-2) }
+.note { grid-area:note; font-size:var(--fs-s); line-height:1.3; margin-top:calc(var(--u) * .3); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
 
 /* 横長のカード（縦長画面の3段）: 円の右に文字 */
 @container card (min-aspect-ratio: 23/20) {
@@ -96,179 +129,165 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
     --d:min(calc(100cqh - 12px), 40cqw); }
   .txt { grid-area:txt; display:flex; flex-direction:column; align-items:flex-start; min-width:0; max-width:100% }
   .disc { margin:0 }
-  .title svg { position:static; margin-right:0 }
+  .note:empty { display:none }
   .big { margin-top:calc(var(--u) * .2); font-size:min(calc(var(--u) * 3.6), calc((100cqw - var(--d) - var(--u) * 1.2) / 4.4)) }
 }
 
 /* タイマーの円 */
-.disc .face { fill:var(--face) }
+.disc .face { fill:var(--bg) }
 .disc .wedge { fill:var(--c) }
 .disc .ticks line { stroke:var(--tick); stroke-width:1.3; stroke-linecap:round }
-.disc .knob { fill:var(--bg) }
-.disc .rim { fill:none; stroke:var(--line); stroke-width:1.2 }
+.disc .knob { fill:var(--face) }
+.disc .rim { fill:none; stroke:var(--line-2); stroke-width:1.2 }
 .card.empty .big { color:var(--muted) }
 .card.warn .disc .wedge { fill:var(--warn) }
-.card.warn .big, .card.warn .big .unit, .card.warn .sub { color:var(--warn) }
+.card.warn .big, .card.warn .sub { color:var(--warn-ink) }
 .card.over .disc .rim { stroke:var(--over); stroke-width:3 }
-.card.over .big, .card.over .big .unit, .card.over .sub { color:var(--over) }
+.card.over .big, .card.over .sub { color:var(--over-ink) }
 
-/* ダッシュボード: 左にタスク、右に天気と今日の予定 */
-.dash { font-size:clamp(14px, min(1.9vw, 3.1vh), 34px); grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); grid-template-areas:"tasks weather" "tasks agenda"; gap:var(--gap) }
+/* ダッシュボード: 左にタスク、右に天気と今日の予定（3枚のカード） */
+.dash { font-size:var(--fs); grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); grid-template-areas:"tasks weather" "tasks agenda"; gap:var(--gap) }
 .p-tasks { grid-area:tasks }
 .p-weather { grid-area:weather }
 .p-agenda { grid-area:agenda }
-.panel { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--face); border-radius:min(calc(var(--pad) * .35), 20px); padding:var(--inset); overflow:hidden }
-.p-title { margin:0 0 .8em; display:flex; align-items:center; gap:.4em; font-size:.85em; font-weight:700; color:var(--ink-2); white-space:nowrap }
-.p-title svg { width:1.1em; height:1.1em; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-.p-count { margin-left:auto; font-family:var(--font); font-weight:600; color:var(--muted) }
-.p-list { list-style:none; margin:0 -.4em; padding:0 .4em; flex:1; min-height:0; overflow:hidden } /* 左右のゆとりは、フォーカスの枠が欠けないように */
-.p-list > li { border-top:1px solid var(--line) }
-.p-list > li:first-child, .p-list > .group, .p-list > .group + li, .p-list > .more { border-top:0 }
-.msg-line { color:var(--muted); font-size:.85em }
-.more { color:var(--muted); font-size:.8em; padding-top:.4em }
+.panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em 2em; overflow:hidden }
+/* CardHeader: 題（font-medium）と、右に件数・ボタン（CardAction） */
+.p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1em; font-weight:500; line-height:1.375; color:var(--ink); white-space:nowrap }
+.p-count { margin-left:auto; font-size:var(--fs-s); font-weight:400; color:var(--muted) }
+.p-list { list-style:none; margin:0 -.5em; padding:0 .5em; flex:1; min-height:0; overflow:hidden } /* 左右のゆとりは、フォーカスの枠が欠けないように */
+.msg-line { color:var(--muted); font-size:var(--fs-s) }
+.more { color:var(--muted); font-size:var(--fs-s); padding-top:.5em }
 
-/* タスク: 見出しはグループ名。期限が今日なら黄色、過ぎていたら赤 */
-.group { font-size:.75em; font-weight:700; color:var(--muted); padding:.8em 0 .2em } /* 日本語の小さい字は字間 0 */
-.group:first-child { padding-top:0 }
-.task { display:flex; align-items:center; gap:.6em; padding:.4em 0; line-height:1.35 }
-.task::before { content:""; flex:none; width:.75em; height:.75em; border:2px solid var(--muted); border-radius:50% }
+/* タスク: 見出しはグループ名。各行は Checkbox ＋ 名前 ＋ 期限（Badge） */
+.group { display:flex; align-items:center; gap:.75em; font-size:var(--fs-s); font-weight:600; line-height:1.5; color:var(--ink-2); margin-top:1.5em; padding-bottom:.375em }
+.group::after { content:""; flex:1; height:1px; background:var(--line-2) } /* 見出しの右に細い線を伸ばして、まとまりの切れ目を見せる */
+.group:first-child { margin-top:0 }
+.task, .plant { position:relative; display:flex; align-items:center; gap:1em; padding:.3em 0; line-height:1.5; cursor:pointer; border-radius:.5em; -webkit-tap-highlight-color:transparent }
+/* Checkbox: 角丸の四角（h-5 w-5 rounded-md border-2） */
+.task::before, .plant::before { content:""; flex:none; width:1.125em; height:1.125em; border:2px solid rgba(134,134,134,.5); border-radius:.35em; transition:background-color 200ms var(--ease), border-color 200ms var(--ease), transform 160ms var(--ease) }
+.task:active::before, .plant:active::before { transform:scale(.92) }
 .task-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.task-due { flex:none; font-family:var(--font); font-size:.8em; font-weight:600; color:var(--ink-2) }
-.task.today::before { border-color:var(--warn) }
-.task.today .task-due { color:var(--warn) }
-.task.overdue::before { border-color:var(--over) }
-.task.overdue .task-due { color:var(--over) }
-/* タップで完了: 4秒のあいだは取り消せる（もう一度タップ）。そのあと GitHub に書き込む */
-.task { cursor:pointer; border-radius:.3em; -webkit-tap-highlight-color:transparent }
-.task:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
-/* こども（ぴよログ）の行は押せない（記録はぴよログで）。ねこ・植物は1行にまとめ、押すとそのタブへ */
-.task.ro { cursor:default }
-.task-tag { flex:none; font-weight:700 }
-.task.sum .task-text { color:var(--ink-2) }
-.task-msg { color:var(--over); font-size:.8em; padding-bottom:.4em }
-/* タスクの追加: 見出しの右の「＋ 追加」から開く */
-.p-add { flex:none; font:inherit; font-size:.95em; font-weight:700; color:var(--ink-2); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.2em .6em; margin-left:.4em; cursor:pointer; -webkit-tap-highlight-color:transparent }
-.p-add[hidden] { display:none }
-.p-count + .p-add { margin-left:.6em }
-
-/* 植物: 左に今日あげる（遅れている順）、右にこれから。名前は省略せず折り返す */
-.plants { font-size:clamp(14px, min(1.9vw, 3.1vh), 34px); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gap) } /* 「今日あげる」と「これから」は同じ幅 */
-.plant { display:flex; align-items:center; gap:.6em; padding:.4em 0; line-height:1.35; cursor:pointer; border-radius:.3em; -webkit-tap-highlight-color:transparent }
-.plant::before { content:""; flex:none; width:.75em; height:.75em; border:2px solid var(--muted); border-radius:50% }
 .plant-name { flex:1; min-width:0; overflow-wrap:anywhere }
-.plant-when { flex:none; font-family:var(--font); font-size:.8em; font-weight:600; color:var(--ink-2); text-align:right; white-space:nowrap }
-.plant.today::before { border-color:var(--warn) }
-.plant.today .plant-when { color:var(--warn) }
-.plant.late::before { border-color:var(--over) }
-.plant.late .plant-when { color:var(--over) }
+/* 期限: ふだんは薄い字。今日なら warning、過ぎたら danger の Badge */
+.task-due, .plant-when { flex:none; font-size:var(--fs-s); color:var(--muted); white-space:nowrap; text-align:right }
+.task.today .task-due, .task.overdue .task-due, .plant.today .plant-when, .plant.late .plant-when { display:inline-flex; align-items:center; height:1.75em; padding:0 .625em; font-weight:500; border:1px solid; border-radius:999px }
+.task.today .task-due, .plant.today .plant-when { color:var(--warn-ink); background:rgba(249,163,0,.1); border-color:rgba(249,163,0,.3) }
+.task.overdue .task-due, .plant.late .plant-when { color:var(--over-ink); background:rgba(238,52,59,.1); border-color:rgba(238,52,59,.3) }
+.task:focus-visible, .plant:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+/* お世話（こども・ねこ・植物）: 押すとそのタブへ移る行。チェックの四角の代わりに、右に「›」 */
+.task-tag { flex:none; font-weight:500 }
+.task.sum::before { display:none }
+.task.sum .task-tag { flex:1; min-width:0 }
+.task.sum::after { content:"\203A"; color:var(--muted); font-size:1.25em; line-height:1; margin-left:-.25em }
+.task-msg { color:var(--over-ink); font-size:var(--fs-s); padding-bottom:.5em }
+#task-list.scroll { overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain }
+/* タスクの追加: CardAction の枠だけの丸いアイコンボタン（Button outline・icon） */
+.p-add { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.p-add[hidden] { display:none }
+.p-add svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+.p-count + .p-add { margin-left:.75em }
+
+/* 植物・ねこ: 左に「今日あげる」「いまやる」、右に「これから」の2枚のカード */
+.plants { font-size:var(--fs); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gap) }
 .p-later .plant-name { color:var(--ink-2) }
-.plant:focus-visible { outline:3px solid var(--ink); outline-offset:2px }
-/* 済みにしたとき（unslop の決まり）: 丸が緑になってチェックが入る（はずまない・紙吹雪なし）。
+/* 済みにしたとき（Checkbox の checked）: 四角が白く塗られ、チェックが左から描かれる。
    4秒のうちにもう一度押すと取り消し。4秒たつと、行が薄くなって消える（高さは動かさない） */
-/* タスク・ねこ・植物で同じ見た目（緑の丸にチェック、名前は薄くして線を引く） */
-.task.checking::before, .plant.checking::before { background:var(--c-diaper); border-color:var(--c-diaper); content:"\2713"; font-size:.6em; width:1.25em; height:1.25em; line-height:1.25em; text-align:center; font-weight:700; color:var(--bg) }
+.task.checking::before, .plant.checking::before { background:var(--ink); border-color:var(--ink) }
+.task.checking::after, .plant.checking::after { content:""; position:absolute; left:0; top:50%; width:1.125em; height:1.125em; margin-top:-.5625em;
+  background:no-repeat center / 62% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23151515' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  animation:check-draw 260ms var(--ease) both }
+@keyframes check-draw { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0 0 0 0) } }
 .task.checking .task-text, .plant.checking .plant-name { text-decoration:line-through; color:var(--muted) }
-.task.pop::before, .plant.pop::before { animation:check-in 160ms var(--ease) }
-@keyframes check-in { from { opacity:0; transform:scale(.8) } }
 .task.leaving, .plant.leaving { pointer-events:none; animation:leave 300ms var(--ease) forwards }
-@keyframes leave { to { opacity:0; transform:translateY(-4px) } }
-@media (prefers-reduced-motion: reduce) {
-  .pop::before { animation:none }
-  .task.leaving, .plant.leaving { animation:fade-out 160ms var(--ease) forwards }
-}
+@keyframes leave { to { opacity:0; transform:translateY(-4px); filter:blur(2px) } }
 @keyframes fade-out { to { opacity:0 } }
 .plant.sending { cursor:default; opacity:.6 }
-/* 猫: 下にフードの量の棒グラフ（直近14日）。リストは上の2つ */
+/* 猫: 下にフードの量の棒グラフ（直近14日）のカード */
 #v-cats { grid-template-areas:"due later" "food food"; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto }
 #v-cats .p-due { grid-area:due } #v-cats .p-later { grid-area:later } #v-cats .p-food { grid-area:food }
-.food-chart { height:max(130px, 26vh); position:relative }
+.food-chart { height:max(128px, 24vh); position:relative }
 .food-chart svg { display:block; width:100%; height:100%; overflow:visible }
-.food-chart .bar { fill:var(--c-feed) }
-.food-chart .bar.sel { fill:#7db8f5 }
-.food-chart .grid { stroke:var(--line); stroke-width:1 }
-.food-chart .avg { stroke:var(--ink-2); stroke-width:1.5; stroke-dasharray:6 4; fill:none }
-.food-chart text { fill:var(--ink-2); font-family:var(--font); font-size:12px }
-.food-chart text.val { fill:var(--ink); font-weight:700 }
+.food-chart .bar { fill:#3a3a3a }
+.food-chart .bar.lead { fill:var(--ink) }
+.food-chart .grid { stroke:var(--line-2); stroke-width:1 }
+.food-chart .avg { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:6 4; fill:none }
+.food-chart text { fill:var(--muted); font-family:var(--font); font-size:12px }
+.food-chart text.val { fill:var(--ink); font-weight:600 }
 .food-chart text.x { fill:var(--muted) }
-.food-chart text.x.today { fill:var(--ink-2); font-weight:700 }
+.food-chart text.x.today { fill:var(--ink); font-weight:600 }
 .food-chart .hit { fill:transparent; cursor:pointer }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap }
-/* 今日の予定（全件） */
-.day { display:flex; align-items:baseline; gap:.8em; padding:.4em 0; line-height:1.35 }
-.day-time { flex:none; min-width:4.3em; font-family:var(--font); font-weight:600; font-variant-numeric:tabular-nums; color:var(--ink-2) }
-.day.now .day-time { color:var(--c-feed) }
+/* 今日の予定（全件）。いまの予定は時刻をアクセント色 */
+.day { display:flex; align-items:baseline; gap:1.25em; padding:.35em 0; line-height:1.5 }
+.day-time { flex:none; min-width:4.25em; font-weight:500; color:var(--muted) }
+.day.now .day-time { color:var(--accent) }
 .day-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 
 /* 天気 */
 .wx-ico { fill:none; stroke:var(--ink-2); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none }
 .wx-ico .cl { fill:var(--face) }
-.wx-ico.k-sun, .wx-ico .sun, .wx-ico.k-thunder .bolt { stroke:var(--warn) }
-.wx-ico.k-moon { stroke:var(--c-sleep) }
-.wx-ico.k-rain .drop, .wx-ico.k-snow .drop { stroke:var(--c-feed) }
-.wx-ico.k-snow .drop { stroke:var(--ink); stroke-width:2.6 }
-.wx-now { display:flex; align-items:center; gap:.6em; min-width:0 }
-.wx-now .wx-ico { width:3.2em; height:3.2em }
-.wx-temp { font-family:var(--font); font-weight:700; font-size:2.9em; line-height:1; letter-spacing:-.02em }
-.wx-temp small { font-size:.45em; font-weight:700; color:var(--ink-2); vertical-align:.8em; margin-left:.05em }
-.wx-meta { min-width:0; display:flex; flex-direction:column; gap:.2em }
-.wx-word { font-weight:700 }
-.wx-range { font-family:var(--font); font-size:.85em; color:var(--ink-2); white-space:nowrap }
-.hi { color:var(--over) } .lo { color:var(--c-feed) }
-/* 1時間ごと: 今から24時間先まで。入りきらない分は左右にスクロール（iOS の天気と同じ） */
-.wx-hours { list-style:none; margin:.8em 0 0; padding:.6em 0 .4em; -webkit-mask-image:linear-gradient(to right, #000 88%, transparent); mask-image:linear-gradient(to right, #000 88%, transparent); border-top:1px solid var(--line); display:flex; gap:.2em; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:var(--tick) transparent; -webkit-overflow-scrolling:touch; text-align:center }
-.wx-hours::-webkit-scrollbar { height:4px }
-.wx-hours::-webkit-scrollbar-thumb { background:var(--tick); border-radius:2px }
-.wx-hours li { flex:none; width:3.3em; scroll-snap-align:start; display:flex; flex-direction:column; align-items:center; gap:.1em; font-family:var(--font); font-variant-numeric:tabular-nums }
-.wx-hours li.now .wx-h { color:var(--ink); font-weight:700 }
-.wx-hours li.day0 { border-left:1px solid var(--line); } /* 日付が変わるところに区切り線 */
-.wx-hours .wx-ico { width:1.6em; height:1.6em }
-.wx-h { font-size:.75em; color:var(--muted) }
-.wx-t { font-weight:700 }
-.wx-p { font-size:.75em; color:var(--c-feed); min-height:1.3em }
-.wx-tmr { margin-top:.6em; padding-top:.6em; border-top:1px solid var(--line); display:flex; align-items:center; gap:.4em; font-size:.85em; color:var(--ink-2); white-space:nowrap; overflow:hidden }
-.wx-tmr .wx-ico { width:1.4em; height:1.4em }
+.wx-ico.k-snow .drop { stroke-width:2.6 }
+.wx-now { display:flex; align-items:center; gap:.75em; min-width:0 }
+.wx-now .wx-ico { width:3.25em; height:3.25em }
+.wx-temp { font-weight:600; font-size:2.75em; line-height:1; letter-spacing:-.02em }
+.wx-temp small { font-size:var(--fs); font-weight:500; color:var(--muted); vertical-align:.8em; margin-left:.05em; letter-spacing:0 }
+.wx-meta { min-width:0; display:flex; flex-direction:column; gap:.25em; align-self:flex-end; padding-bottom:var(--wx-base, .5em) }
+.wx-range { font-size:var(--fs-s); color:var(--muted); white-space:nowrap }
+.hi { color:var(--ink) } .lo { color:var(--muted) }
+.wx-hours { list-style:none; margin:1.5em 0 0; padding:1.25em 0 0; border-top:1px solid var(--line); display:flex; gap:.25em; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scrollbar-width:none; -webkit-overflow-scrolling:touch; text-align:center }
+.wx-hours::-webkit-scrollbar { display:none }
+.wx-hours li { flex:none; width:3.25em; scroll-snap-align:start; display:flex; flex-direction:column; align-items:center; gap:.25em }
+.wx-hours li.now .wx-h { color:var(--ink); font-weight:500 }
+.wx-hours li.day0 { border-left:1px solid var(--line-2) }
+.wx-hours .wx-ico { width:1.5em; height:1.5em }
+.wx-h { font-size:var(--fs-s); color:var(--muted) }
+.wx-t { font-weight:500 }
 
 footer { font-size:var(--small) }
-.notice { color:var(--warn) }
+.notice { color:var(--warn-ink) }
 .notice.quiet { color:var(--muted) }
-.notice.err { color:var(--over) }
+.notice.err { color:var(--over-ink) }
 
 /* 設定ボタン: ふだんは隠し、画面に触る・マウスを動かす・リモコンを押すと8秒だけ出す */
-.gear { position:fixed; z-index:3; right:calc(var(--pad) * .6 + env(safe-area-inset-right,0px)); bottom:calc(var(--pad) * .5 + env(safe-area-inset-bottom,0px));
-  font-size:var(--small); line-height:0; color:var(--ink-2); background:var(--bg); border:1px solid var(--line); border-radius:50%; padding:.5em; cursor:pointer;
+.gear { position:fixed; z-index:3; right:calc(var(--pad) * .5 + env(safe-area-inset-right,0px)); bottom:calc(var(--pad) * .5 + env(safe-area-inset-bottom,0px));
+  font-size:var(--small); line-height:0; color:var(--ink); background:var(--face); border:1px solid var(--line-2); border-radius:50%; padding:.5em; cursor:pointer;
   opacity:0; pointer-events:none; transition:opacity .3s }
 .gear svg { width:1.4em; height:1.4em; display:block }
 .gear.show, .gear:focus-visible { opacity:1; pointer-events:auto }
-button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outline-offset:3px }
+button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
 
-/* 設定 */
-.settings { position:fixed; inset:0; z-index:5; background:rgba(10,10,10,.95); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto }
+/* 設定・タスクの追加（Center Morph Modal: 中心から広がって出る） */
+.settings { position:fixed; inset:0; z-index:5; background:rgba(0,0,0,.6); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto }
 .settings[hidden] { display:none }
-.sheet { width:min(760px, 100%); margin:auto; background:var(--face); border:1px solid var(--line); border-radius:16px; padding:clamp(16px, 4vmin, 36px); display:flex; flex-direction:column; gap:16px; font-size:clamp(15px, min(2vw, 3vh), 22px) }
-.sheet h2 { margin:0; font-size:1.4em }
-.sheet p { margin:0; color:var(--ink-2); line-height:1.6 }
-.sheet label { display:flex; flex-direction:column; gap:6px }
-.sheet input, .sheet select { font:inherit; font-family:var(--font); font-size:max(16px, .9em); color:var(--ink); background:var(--bg); border:1px solid var(--muted); border-radius:8px; padding:.6em .8em; width:100% }
+.sheet { width:min(640px, 100%); margin:auto; background:var(--face); border:1px solid var(--line-2); border-radius:24px; padding:clamp(20px, 4vmin, 40px); display:flex; flex-direction:column; gap:20px; font-size:max(16px, var(--fs)) }
+.sheet h2 { margin:0; font-size:1em; font-weight:600 }
+.sheet p { margin:0; color:var(--muted); line-height:1.6; font-size:.8em }
+/* Input: 上にラベル、枠は --border-strong、角丸 */
+.sheet label { display:flex; flex-direction:column; gap:8px; font-size:.8em; font-weight:500; color:var(--ink-2) }
+.sheet input, .sheet select { font:inherit; font-weight:400; font-size:max(16px, 1.25em); color:var(--ink); background:var(--bg); border:1px solid var(--line-2); border-radius:12px; padding:.6em .8em; width:100%; transition:border-color 200ms var(--ease) }
+.sheet input:focus, .sheet select:focus { border-color:rgba(255,255,255,.3) }
 .sheet .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end }
-.sheet button { font:inherit; color:var(--ink-2); background:transparent; border:1px solid var(--line); border-radius:.45em; padding:.4em .8em; cursor:pointer }
-.sheet .primary { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:700 }
-.sheet .msg { color:var(--over); min-height:1.4em }
+/* Button: ふだんは枠だけ（outline）、決めるボタンは白い丸（default） */
+.sheet button { font:inherit; font-size:1em; font-weight:500; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:.6em 1.25em; cursor:pointer }
+.sheet .primary { background:var(--ink); color:var(--bg); border-color:var(--ink) }
+.sheet .msg { color:var(--over-ink); font-size:.8em; min-height:1.4em }
 
-/* 縦長・正方形に近い画面（スマホ縦、iPad縦）は3段 */
+/* 縦長・正方形に近い画面（スマホ縦、iPad縦）は縦に並べる */
 @media (max-aspect-ratio: 5/4) {
-  header { font-size:clamp(14px, min(3.6vw, 2.2vh), 32px) }
+  :root { --fs:clamp(14px, 4vw, 20px) }
+  header { grid-template-columns:auto 1fr }
   .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
   .cards { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(3, minmax(0,1fr)); row-gap:var(--gap) }
-  /* タブは時計と日付の下の行に */
-  header { grid-template-columns:auto 1fr }
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:center }
-  .dash { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-template-areas:"weather" "agenda" "tasks" }
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-template-areas:"weather" "agenda" "tasks" }
   .p-agenda { max-height:30vh }
-  .plants { font-size:clamp(14px, min(3.8vw, 2.3vh), 30px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+  .panel { padding:1.25em 1.25em } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
+  .bath { padding:.875em 1.25em }
+  .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
   .p-due { max-height:55vh }
   #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
   #v-cats .p-due { max-height:34vh }
-  .food-chart { height:max(130px, 20vh) }
+  .food-chart { height:max(128px, 20vh) }
 }
 
 /* container query 非対応の古いブラウザ向けの近似 */
@@ -282,46 +301,49 @@ button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outlin
       --u:clamp(10px, min(4vw, 2vh), 30px); --d:min(36vw, 20vh) }
     .txt { grid-area:txt; display:flex; flex-direction:column; align-items:flex-start; min-width:0 }
     .disc { margin:0 }
-    .title svg { position:static; margin-right:0 }
     .big { font-size:min(9vw, 5vh) }
   }
 }
-/* 仕上げ（unslop）
-   - 曲線は1本（--ease）。押したら少し縮む（0.97・160ms）、色の変化は 160ms
-   - マウスのある端末だけ、指したときに色を少し明るく（スマホ・テレビでは出さない）
+/* 動き（beUI の press と ease-out）
+   - 押したら少し縮む（ボタン 0.97・チェックの四角 0.92）
+   - マウスのある端末だけ、指したときに面を少し明るく（スマホ・テレビでは出さない）
    - スマホでは、見た目はそのままで押せる範囲を上下 44px に
-   - 設定・追加の画面は 8px 下から 300ms で出る
-   - 日本語の行頭に小さい「ゃ」や「）」が来ないように */
-:root { --ease:cubic-bezier(.22,1,.36,1) }
-body { line-break:strict }
-.tabs button, .p-add, .sheet button { transition:transform 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease) }
-.tabs button:active, .p-add:active, .sheet button:active { transform:scale(.97) }
-.task::before, .plant::before { transition:border-color 160ms var(--ease) }
+   - 設定・追加の画面は、中心から少し大きくなりながら出る */
+.p-add, .sheet button, .gear { transition:transform 120ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease), opacity .3s }
+.tabs button:active, .p-add:active, .sheet button:active, .gear:active { transform:scale(.97) }
 @media (hover: hover) and (pointer: fine) {
-  .tabs button:not([aria-selected="true"]):hover { color:var(--ink-2) }
-  .p-add:hover, .sheet button:hover { color:var(--ink); border-color:var(--tick) }
-  .task:not(.ro):not(.checking):hover::before, .plant:not(.checking):hover::before { border-color:var(--ink-2) }
+  .tabs button:not([aria-selected="true"]):hover { color:var(--ink) }
+  .p-add:hover, .sheet button:not(.primary):hover { background:rgba(255,255,255,.06) }
+  .task:not(.checking):hover::before, .plant:not(.checking):hover::before { border-color:var(--muted) }
+  .task.sum:hover .task-tag { text-decoration:underline; text-underline-offset:.2em }
 }
 @media (pointer: coarse) {
   .p-add, .tabs button { position:relative }
-  .p-add::after, .tabs button::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
+  .p-add::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
   .sheet button, .sheet input, .sheet select { min-height:44px }
 }
-.settings:not([hidden]) .sheet { animation:sheet-in 300ms var(--ease) }
-@keyframes sheet-in { from { opacity:0; transform:translateY(8px) } }
-@media (prefers-reduced-motion: reduce) {
-  .settings:not([hidden]) .sheet { animation:sheet-fade 160ms var(--ease) }
-  .tabs button:active, .p-add:active, .sheet button:active { transform:none }
-}
+.settings:not([hidden]) { animation:fade-in 200ms var(--ease) }
+.settings:not([hidden]) .sheet { animation:sheet-in 360ms var(--ease) }
+@keyframes fade-in { from { opacity:0 } }
+@keyframes sheet-in { from { opacity:0; transform:scale(.94); filter:blur(4px) } }
 @keyframes sheet-fade { from { opacity:0 } }
-@media (prefers-reduced-motion: reduce) { .screen, .gear { transition:none } }
+@media (prefers-reduced-motion: reduce) {
+  .task.leaving, .plant.leaving { animation:fade-out 160ms var(--ease) forwards }
+  .task.checking::after, .plant.checking::after { animation:none }
+  .clock .dg .in, .clock .dg .out { animation:none }
+  .clock .dg .out { display:none }
+  .tabs-ind { transition:none }
+  .settings:not([hidden]) .sheet { animation:sheet-fade 160ms var(--ease) }
+  .tabs button:active, .p-add:active, .sheet button:active, .gear:active, .task:active::before, .plant:active::before { transform:none }
+  .screen, .gear { transition:none }
+}
 </style>
 </head>
 <body>
 <div class="screen" id="screen">
   <header>
     <div class="clock" id="clock">--:--</div>
-    <nav class="tabs" role="tablist" aria-label="表示の切り替え">
+    <nav class="tabs" role="tablist" aria-label="表示の切り替え"><span class="tabs-ind" aria-hidden="true"></span>
       <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1" aria-label="ダッシュボード" title="ダッシュボード"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
       <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">こども</button>
       <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
@@ -335,7 +357,7 @@ body { line-break:strict }
     <section class="card" id="c-feed"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v3l-2 3v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V8l-2-3V2M8 12h8"/></svg><span class="t">ミルク</span></div>
+        <div class="title"><span class="t">ミルク</span></div>
         <div class="big">—</div>
         <div class="note"></div>
         <div class="sub"></div>
@@ -345,7 +367,7 @@ body { line-break:strict }
     <section class="card" id="c-sleep"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span class="t">睡眠</span></div>
+        <div class="title"><span class="t">睡眠</span></div>
         <div class="big">—</div>
         <div class="note"></div>
         <div class="sub"></div>
@@ -355,7 +377,7 @@ body { line-break:strict }
     <section class="card" id="c-diaper"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.5 12 2.5 12 2.5z"/></svg><span class="t">おむつ</span></div>
+        <div class="title"><span class="t">おむつ</span></div>
         <div class="big">—</div>
         <div class="note"></div>
         <div class="sub"></div>
@@ -363,47 +385,47 @@ body { line-break:strict }
       </div>
     </div></section>
   </main>
-  <div class="bath" id="bath"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 6.5 3.5a1.5 1.5 0 0 0-1-.5C4.683 3 4 3.683 4 4.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><line x1="10" x2="8" y1="5" y2="7"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="7" x2="7" y1="19" y2="21"/><line x1="17" x2="17" y1="19" y2="21"/></svg><span class="bath-t">お風呂</span><span class="bath-v" id="bath-v">—</span><span class="bath-s" id="bath-s"></span></div>
+  <div class="bath" id="bath"><span class="bath-t">お風呂</span><span class="bath-v" id="bath-v">—</span><span class="bath-s" id="bath-s"></span></div>
 
   </div>
 
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
     <section class="panel p-tasks" aria-labelledby="h-tasks">
-      <h2 class="p-title" id="h-tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.8-5"/></svg>タスク<span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="タスクを追加" hidden>＋ 追加</button></h2>
+      <h2 class="p-title" id="h-tasks">タスク<span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="タスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
       <ul class="p-list" id="task-list"></ul>
     </section>
     <section class="panel p-weather" aria-labelledby="h-weather">
-      <h2 class="p-title" id="h-weather"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>天気</h2>
+      <h2 class="p-title" id="h-weather">天気</h2>
       <div id="weather"></div>
     </section>
     <section class="panel p-agenda" aria-labelledby="h-agenda">
-      <h2 class="p-title" id="h-agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>今日の予定<span class="p-count" id="day-count"></span></h2>
+      <h2 class="p-title" id="h-agenda">今日の予定<span class="p-count" id="day-count"></span></h2>
       <ul class="p-list" id="day-list"></ul>
     </section>
   </div>
 
   <div class="view plants" id="v-plants" role="tabpanel" aria-labelledby="tab-plants" hidden>
     <section class="panel p-due" aria-labelledby="h-plant-due">
-      <h2 class="p-title" id="h-plant-due"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>今日あげる<span class="p-count" id="plant-due-count"></span></h2>
+      <h2 class="p-title" id="h-plant-due">今日あげる<span class="p-count" id="plant-due-count"></span></h2>
       <ul class="p-list" id="plant-due"></ul>
     </section>
     <section class="panel p-later" aria-labelledby="h-plant-later">
-      <h2 class="p-title" id="h-plant-later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 13c0-4 3-7 7-7 0 4-3 7-7 7zM12 15c0-3-2.5-5.5-6-5.5 0 3 2.5 5.5 6 5.5z"/></svg>これから<span class="p-count" id="plant-later-count"></span></h2>
+      <h2 class="p-title" id="h-plant-later">これから<span class="p-count" id="plant-later-count"></span></h2>
       <ul class="p-list" id="plant-later"></ul>
     </section>
   </div>
 
   <div class="view plants" id="v-cats" role="tabpanel" aria-labelledby="tab-cats" hidden>
     <section class="panel p-due" aria-labelledby="h-cat-due">
-      <h2 class="p-title" id="h-cat-due"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9l-1-6 4 3h8l4-3-1 6v9z"/><path d="M9.5 13.5h.01M14.5 13.5h.01"/></svg>いまやる<span class="p-count" id="cat-due-count"></span></h2>
+      <h2 class="p-title" id="h-cat-due">いまやる<span class="p-count" id="cat-due-count"></span></h2>
       <ul class="p-list" id="cat-due"></ul>
     </section>
     <section class="panel p-later" aria-labelledby="h-cat-later">
-      <h2 class="p-title" id="h-cat-later"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>これから<span class="p-count" id="cat-later-count"></span></h2>
+      <h2 class="p-title" id="h-cat-later">これから<span class="p-count" id="cat-later-count"></span></h2>
       <ul class="p-list" id="cat-later"></ul>
     </section>
     <section class="panel p-food" aria-labelledby="h-food">
-      <h2 class="p-title" id="h-food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/></svg><span id="food-title">食べたフードの量</span><span class="p-count" id="food-sum"></span></h2>
+      <h2 class="p-title" id="h-food"><span id="food-title">フード</span><span class="p-count" id="food-sum"></span></h2>
       <div class="food-chart" id="food-chart"></div>
     </section>
   </div>
@@ -416,15 +438,14 @@ body { line-break:strict }
 <div class="settings" id="settings" hidden>
   <form class="sheet" id="settings-form" autocomplete="off">
     <h2>設定</h2>
-    <p id="server-help">ぴよログのフィードURL・カレンダー・タスク・天気の場所は、Cloudflare 側の設定から読み込んでいます。変えるときは Cloudflare の環境変数を変更してください。</p>
-    <label for="birthday">誕生日（日付の横に「生後○日目」を出します。空欄なら出しません）
+    <label for="birthday">誕生日
       <input type="date" id="birthday">
     </label>
     <div class="msg" id="settings-msg"></div>
     <div class="row">
       <button type="button" id="demo-btn">デモで表示</button>
       <button type="button" id="close-btn">閉じる</button>
-      <button type="submit" class="primary">保存して表示</button>
+      <button type="submit" class="primary">保存</button>
     </div>
   </form>
 </div>
@@ -432,19 +453,19 @@ body { line-break:strict }
 <div class="settings" id="add-box" hidden>
   <form class="sheet" id="add-form" autocomplete="off">
     <h2>タスクを追加</h2>
-    <label for="add-text">やること（20字くらいまで）
+    <label for="add-text">やること
       <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例: おしりふきを買う">
     </label>
     <label for="add-group">グループ
       <select id="add-group"></select>
     </label>
-    <label for="add-due">期限（なければ空欄）
+    <label for="add-due">期限
       <input type="date" id="add-due">
     </label>
     <div class="msg" id="add-msg"></div>
     <div class="row">
       <button type="button" id="add-cancel">やめる</button>
-      <button type="submit" class="primary" id="add-submit">追加する</button>
+      <button type="submit" class="primary" id="add-submit">追加</button>
     </div>
   </form>
 </div>
@@ -641,6 +662,37 @@ function fitList(list, cls){
     more.textContent = 'ほか' + n + '件';
   }
 }
+// タスクの欄: 全部出したまま、1列で収める。入りきらなければ、ダッシュボード全体（タスク・天気・予定）の字を
+// 同じ割合で1段ずつ小さくする（いちばん小さくて 0.72 倍）。タスクの欄だけ小さくすると、ほかの欄と字の大きさの
+// つり合いが崩れるので、ダッシュボードの中の字の大きさの比はいつも同じにする。行の上下のすき間も字に合わせて縮むだけ。
+// それでも入らなければ、タスクの欄だけ縦にスクロールできるようにする
+var DASH_SCALE = [1]; // 字の大きさは全タブ共通（--fs）なので縮めない。入りきらなければタスクの欄だけスクロール
+function fitTasks(list){
+  var dash = list.closest ? list.closest('.dash') : null;
+  function use(k){ if (dash) dash.style.setProperty('--dscale', k); }
+  function over(){ return list.scrollHeight > list.clientHeight + 1; }
+  list.classList.remove('scroll');
+  use(DASH_SCALE[0]);
+  if (!list.offsetParent) return; // タブが隠れているときは測れない（開いたときに描き直す）
+  // 縦長の画面（スマホなど）は、ダッシュボードが縦に長く並ぶので、字は小さくせずにタスクの欄をスクロールにする
+  if (window.matchMedia && matchMedia('(max-aspect-ratio: 5/4)').matches){ if (over()) list.classList.add('scroll'); return; }
+  for (var i = 1; i < DASH_SCALE.length && over(); i++) use(DASH_SCALE[i]);
+  if (over()) list.classList.add('scroll');
+}
+// 欄の大きさが変わったら収め直す（resize の合図が来ない大きさの変わり方もあるので、欄そのものを見る）
+if (window.ResizeObserver){
+  var taskFitTimer = null, taskBox = '';
+  new ResizeObserver(function(){
+    var p = $('#task-list').parentNode, box = p.clientWidth + 'x' + p.clientHeight;
+    if (box === taskBox || !p.clientHeight) return; taskBox = box;
+    clearTimeout(taskFitTimer);
+    taskFitTimer = setTimeout(function(){
+      var list = $('#task-list'), top = list.scrollTop, a = document.activeElement;
+      fitTasks(list); list.scrollTop = top;
+      if (a && a.parentNode === list) showRow(a);
+    }, 100);
+  }).observe($('#task-list').parentNode);
+}
 // まだ使えないときの一言: Cloudflare 版でない、設定がない、読み込み中
 function unavailable(v, envName){
   if (isDemo) return v ? '' : '読み込み中…';
@@ -653,50 +705,51 @@ var TASK_ERR = { tasks_not_found:'タスクのファイルが見つかりませ�
 function ymdDay(s){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null; }
 function md(t){ var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }
 
-// こども（ぴよログ）・ねこ・植物の「いまやる」を、タスクの上に出す。
-// こどもは「そろそろ」「過ぎた」ものだけで、押せない（記録はぴよログで）。
-// ねこ・植物は1つ1行にまとめ（遅れている順に名前を並べる）、押すとそのタブに移る。済みにするのはタブの中で
+// こども（ぴよログ）・ねこ・植物の「いまやる」を、タスクの上の「お世話」にまとめて出す。
+// 1つのタブにつき1行で、件数だけを出す（何をするかは出さない）。押すとそのタブに移る。済みにするのはタブの中で
+// こどもは目安の20分前から（そろそろ・過ぎた）を数える。遅れているものが1つでもあれば赤、なければ黄色
 function extraTasks(v, now){
   var rows = [];
-  function kid(name, o, warnOnly){
-    if (!o) return;
-    var due = o.t + o.interval, left = due - now;
-    if (left > 20 * MIN) return;
-    rows.push({ group:'こども', name:name, cls: left < 0 ? 'overdue' : 'today', label: left < 0 ? hm(due) + ' を過ぎた' : 'そろそろ（' + hm(due) + '）' });
+  function add(tag, view, n, late, unit){
+    if (n) rows.push({ group:'お世話', tag:tag, cls: late ? 'overdue' : 'today', label: n + unit, view:view });
   }
-  if (v){ kid('ミルク', v.feed); if (v.sleep && !v.sleep.asleep) kid('ねんね', v.sleep); kid('おむつ', v.diaper); }
+  var kidN = 0, kidLate = false;
+  function kid(o){
+    if (!o) return;
+    var left = o.t + o.interval - now;
+    if (left > 20 * MIN) return;
+    kidN++; if (left < 0) kidLate = true;
+  }
+  if (v){ kid(v.feed); if (v.sleep && !v.sleep.asleep) kid(v.sleep); kid(v.diaper); }
+  add('こども', 'board', kidN, kidLate, '件');
   [['cats', 'ねこ'], ['plants', '植物']].forEach(function(g){
     var c = care[g[0]];
     if (!c.data || c.data.error) return;
-    var due = [];
-    (c.data.items || []).forEach(function(p, i){ var st = careState(p, now); if (st.due) due.push({ p:p, s:st, i:i }); });
-    if (!due.length) return;
-    due.sort(function(a, b){ return b.s.sort - a.s.sort || a.i - b.i; });
-    var late = due.some(function(r){ return r.s.late > 0; });
-    rows.push({ group:'ねこ・植物', tag:g[1], name:due.map(function(r){ return r.p.name; }).join('・'),
-      cls: late ? 'overdue' : 'today', label: due.length + c.unit, view:g[0] });
+    var n = 0, late = false;
+    (c.data.items || []).forEach(function(p){ var st = careState(p, now); if (st.due){ n++; if (st.late > 0) late = true; } });
+    add(g[1], g[0], n, late, c.unit);
   });
   return rows;
 }
 function renderTasks(now, v){
-  var list = $('#task-list'), count = $('#task-count');
+  var list = $('#task-list'), count = $('#task-count'), keepTop = list.scrollTop;
   list.textContent = ''; count.textContent = '';
   var extra = extraTasks(v, now), group = null;
   if (taskMsg) addLi(list, 'task-msg', taskMsg);
   extra.forEach(function(r){
     if (r.group !== group){ group = r.group; addLi(list, 'group', group); }
-    var el = addLi(list, 'task ' + r.cls + (r.view ? ' sum' : ' ro'), [['task-tag', r.tag], ['task-text', r.name], ['task-due', r.label]]);
-    if (!r.view) return;
+    var el = addLi(list, 'task sum ' + r.cls, [['task-tag', r.tag], ['task-due', r.label]]);
     el.setAttribute('data-key', 'view\t' + r.view);
     el.tabIndex = 0;
     el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', r.tag + 'のいまやること ' + r.label + '：' + r.name + '（押すと' + r.tag + 'のタブを開きます）');
+    el.setAttribute('aria-label', r.tag + 'のいまやること ' + r.label + '（押すと' + r.tag + 'のタブを開きます）');
   });
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
   $('#task-add').hidden = !!(why || tasks.error);
   function done(){
-    fitList(list, 'task');
-    if (focusKey){ var f = list.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f) f.focus(); }
+    fitTasks(list);
+    list.scrollTop = keepTop; // 毎分の描き直しで、スクロールした位置が先頭に戻らないように
+    if (focusKey){ var f = list.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f){ f.focus({ preventScroll:true }); showRow(f); } }
   }
   if (why){ if (!extra.length) addLi(list, 'msg-line', why); return done(); }
   if (tasks.error){ addLi(list, 'msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
@@ -704,7 +757,7 @@ function renderTasks(now, v){
   count.textContent = items.length + extra.length ? (items.length + extra.length) + '件' : '';
   if (!items.length){ if (!extra.length) addLi(list, 'msg-line', 'やることはありません' + (tasks.done ? '（完了 ' + tasks.done + '件）' : '')); return done(); }
   var today = dayStart(now);
-  // タスクの最初の見出しがないときも、上に こども などがあれば「タスク」と区切る
+  // タスクの最初の見出しがないときも、上に お世話 があれば「タスク」と区切る
   if (extra.length && !items[0].group){ addLi(list, 'group', 'タスク'); group = ''; }
   items.forEach(function(it){
     // グループ名はファイルの「##」見出し。最初のグループに名前がなければ出さない
@@ -792,7 +845,15 @@ $('#task-list').addEventListener('keydown', function(e){
   var li = e.target.closest && e.target.closest('.task');
   if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); pressTask(li.getAttribute('data-key')); }
 });
-$('#task-list').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; });
+$('#task-list').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; if (li) showRow(li); });
+// スクロールできるときに、フォーカスした行が欄の中に見えるようにする
+function showRow(li){
+  var list = li.parentNode;
+  if (!list.classList.contains('scroll')) return;
+  var top = li.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop, pad = 4;
+  if (top < list.scrollTop) list.scrollTop = top - pad;
+  else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight + pad;
+}
 $('#task-list').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list')) focusKey = ''; }, 0); });
 
 /* ---------- タスクを追加する ---------- */
@@ -819,7 +880,7 @@ $('#add-form').addEventListener('submit', function(e){
   if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
   lsSet(GKEY, group);
   function done(err){
-    adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = '追加する';
+    adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = '追加';
     if (err){ msg.textContent = err; render(); return; }
     closeAdd(); render();
   }
@@ -945,7 +1006,7 @@ function svgEl(name, attrs, text){
 }
 function renderFood(now){
   var box = $('#food-chart'), sum = $('#food-sum'), title = $('#food-title');
-  box.textContent = ''; sum.textContent = ''; title.textContent = '食べたフードの量';
+  box.textContent = ''; sum.textContent = ''; title.textContent = 'フード';
   var why = unavailable(food, 'TASKS_GITHUB_REPO');
   function msg(t){ var p = document.createElement('p'); p.className = 'msg-line'; p.style.margin = '0'; p.textContent = t; box.appendChild(p); }
   if (why){ msg(why); return; }
@@ -965,7 +1026,7 @@ function renderFood(now){
   // 大きさは実際の箱から測る（テレビと iPhone で文字の大きさをそろえる）
   var W = box.clientWidth, H = box.clientHeight;
   if (!W || !H) return;
-  var fs = Math.max(11, Math.round(parseFloat(getComputedStyle(box).fontSize) * .62));
+  var fs = Math.max(11, Math.round(parseFloat(getComputedStyle(box).fontSize) * .8)); // グラフの字も小（--fs-s）にそろえる
   var max = Math.max.apply(null, vals.map(function(s){ return s.g; }));
   var step = [5, 10, 20, 25, 50, 100, 200, 500].filter(function(s){ return max / s <= 4; })[0] || 1000;
   var top = Math.ceil(max * 1.15 / step) * step;
@@ -987,7 +1048,7 @@ function renderFood(now){
     if (s.g != null && s.g > 0){
       // 上だけ 4px 丸める
       var x0 = cx - bw / 2, y0 = y(s.g), yb = y(0), r = Math.min(4, bw / 2, yb - y0);
-      svg.appendChild(svgEl('path', { 'class':'bar' + (s.date === foodSel ? ' sel' : ''),
+      svg.appendChild(svgEl('path', { 'class':'bar' + ((sel ? s === sel : i === lastIdx) ? ' lead' : ''),
         d:'M' + x0 + ' ' + yb + 'V' + (y0 + r) + 'Q' + x0 + ' ' + y0 + ' ' + (x0 + r) + ' ' + y0 + 'H' + (x0 + bw - r) + 'Q' + (x0 + bw) + ' ' + y0 + ' ' + (x0 + bw) + ' ' + (y0 + r) + 'V' + yb + 'Z' }));
     }
     // いちばん新しい記録の量（選んだ日があればその日）だけを棒の上に
@@ -1100,39 +1161,34 @@ function wxKind(code, day){
   if (day === false && k[0] === 'partly') k = ['cloud', k[1]];
   return k;
 }
-function wxIcon(k){ return '<svg class="wx-ico k-' + k + '" viewBox="0 0 24 24" aria-hidden="true">' + WX_SVG[k] + '</svg>'; }
+// 天気は文字を出さずアイコンだけ。読み上げ用に「晴れ」などを aria-label に入れる（label は WX の決まった言葉だけ）
+function wxIcon(k, label){ return '<svg class="wx-ico k-' + k + '" viewBox="0 0 24 24" ' + (label ? 'role="img" aria-label="' + label + '"' : 'aria-hidden="true"') + '>' + WX_SVG[k] + '</svg>'; }
 function deg(x){ return typeof x === 'number' && isFinite(x) ? Math.round(x) + '°' : '—'; }
-function pct(x){ return typeof x === 'number' && isFinite(x) ? Math.round(x) + '%' : ''; }
 
 function renderWeather(now){
   var box = $('#weather');
   var why = unavailable(weather, 'WEATHER_LAT と WEATHER_LON');
   if (why || weather.error){ box.innerHTML = ''; lastWxHtml = ''; var p = document.createElement('div'); p.className = 'msg-line'; p.textContent = why || '天気を読み込めません'; box.appendChild(p); return; }
-  // 今日・あしたは、日付の0時の時刻で探す（値はすべて数値に直してから HTML にする）
-  var today = dayStart(now), tomorrow = dayStart(today + 36 * HOUR);
+  // 今日は、日付の0時の時刻で探す（値はすべて数値に直してから HTML にする）。あしたの天気は出さない
+  var today = dayStart(now);
   function dayOf(t){ for (var i = 0; i < (weather.days || []).length; i++) if (dayStart(weather.days[i].t) === t) return weather.days[i]; return null; }
-  var d0 = dayOf(today), d1 = dayOf(tomorrow), n = weather.now || {};
+  var d0 = dayOf(today), n = weather.now || {};
   var k = wxKind(n.code, n.day);
-  var html = '<div class="wx-now">' + wxIcon(k[0]) +
+  var html = '<div class="wx-now">' + wxIcon(k[0], k[1]) +
     '<div class="wx-temp">' + (typeof n.temp === 'number' ? Math.round(n.temp) : '—') + '<small>°C</small></div>' +
-    '<div class="wx-meta"><div class="wx-word">' + k[1] + '</div>' +
-    (d0 ? '<div class="wx-range"><span class="hi">' + deg(d0.max) + '</span> / <span class="lo">' + deg(d0.min) + '</span>' + (pct(d0.pop) ? '　降水 ' + pct(d0.pop) : '') + '</div>' : '') +
+    '<div class="wx-meta">' +
+    (d0 ? '<div class="wx-range"><span class="hi">' + deg(d0.max) + '</span> / <span class="lo">' + deg(d0.min) + '</span></div>' : '') +
     '</div></div>';
-  // 1時間ごと: 先頭は「今」、そのあと24時間先まで。降水確率は20%以上のときだけ出す
+  // 1時間ごと: 先頭は「今」、そのあと24時間先まで
   var next = (weather.hours || []).filter(function(h){ return h.t > now; }).slice(0, 24);
-  var cur = (weather.hours || []).filter(function(h){ return h.t <= now; }).pop();
   if (next.length){
-    var items = [{ label:'今', code:n.code, day:n.day, temp:n.temp, pop:cur ? cur.pop : null, cls:'now' }].concat(next.map(function(h){
+    var items = [{ label:'今', code:n.code, day:n.day, temp:n.temp, cls:'now' }].concat(next.map(function(h){
       var hr = new Date(h.t).getHours();
-      return { label:hr + '時', code:h.code, day:h.day, temp:h.temp, pop:h.pop, cls:hr === 0 ? 'day0' : '' };
+      return { label:hr + '時', code:h.code, day:h.day, temp:h.temp, cls:hr === 0 ? 'day0' : '' };
     }));
     html += '<ol class="wx-hours" tabindex="0" aria-label="1時間ごとの天気（左右にスクロール）">' + items.map(function(h){
-      return '<li class="' + h.cls + '"><span class="wx-h">' + h.label + '</span>' + wxIcon(wxKind(h.code, h.day)[0]) + '<span class="wx-t">' + deg(h.temp) + '</span><span class="wx-p">' + (h.pop >= 20 ? pct(h.pop) : '') + '</span></li>';
+      return '<li class="' + h.cls + '"><span class="wx-h">' + h.label + '</span>' + wxIcon.apply(null, wxKind(h.code, h.day)) + '<span class="wx-t">' + deg(h.temp) + '</span></li>';
     }).join('') + '</ol>';
-  }
-  if (d1){
-    var k1 = wxKind(d1.code);
-    html += '<div class="wx-tmr">あした ' + wxIcon(k1[0]) + k1[1] + '　<span class="hi">' + deg(d1.max) + '</span> / <span class="lo">' + deg(d1.min) + '</span>' + (pct(d1.pop) ? '　降水 ' + pct(d1.pop) : '') + '</div>';
   }
   // 毎分の描画でスクロール位置が戻らないよう、中身が変わったときだけ書き換え、位置を引き継ぐ
   if (html === lastWxHtml) return;
@@ -1161,6 +1217,48 @@ function setView(v, save){
   });
   if (save) lsSet(VKEY, view);
   render();
+  placeTabInd(!!save);
+}
+// Tabs（beUI の pill）: 選んだタブの下に白い丸を置く。タブを替えたときだけ、すべって動く
+function placeTabInd(move){
+  var nav = $('.tabs'), ind = $('.tabs-ind'), tab = $('#tab-' + view);
+  if (!nav || !ind || !tab || !tab.offsetWidth) return;
+  ind.classList.toggle('still', !move);
+  ind.style.width = tab.offsetWidth + 'px';
+  ind.style.height = tab.offsetHeight + 'px';
+  ind.style.transform = 'translate(' + tab.offsetLeft + 'px,' + tab.offsetTop + 'px)';
+  nav.classList.add('ready');
+}
+window.addEventListener('resize', function(){ placeTabInd(false); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ placeTabInd(false); });
+// 時計（beUI の Digit Swap）: 変わった桁だけ、古い数字を上へ抜き、新しい数字を下から入れる
+var clockText = '';
+function setClock(t){
+  var el = $('#clock');
+  if (t === clockText) return;
+  if (clockText.length !== t.length || !el.querySelector('.dg')){
+    el.innerHTML = '';
+    for (var i = 0; i < t.length; i++){
+      var c = t.charAt(i), sp = document.createElement('span');
+      if (c === ':'){ sp.className = 'sep'; sp.innerHTML = '<span>:</span>'; }
+      else { sp.className = 'dg'; sp.innerHTML = '<span>' + c + '</span>'; }
+      el.appendChild(sp);
+    }
+    el.setAttribute('aria-label', t);
+    clockText = t;
+    return;
+  }
+  var slots = el.children;
+  for (var j = 0; j < t.length; j++){
+    if (t.charAt(j) === clockText.charAt(j) || slots[j].className !== 'dg') continue;
+    var slot = slots[j], old = slot.lastElementChild, nu = document.createElement('span');
+    Array.prototype.slice.call(slot.children, 0, -1).forEach(function(e){ slot.removeChild(e); }); // 前の動きの残り
+    if (old){ old.className = 'out'; }
+    nu.className = 'in'; nu.textContent = t.charAt(j);
+    slot.appendChild(nu);
+  }
+  el.setAttribute('aria-label', t);
+  clockText = t;
 }
 Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
   b.addEventListener('click', function(){ setView(b.getAttribute('data-view'), true); });
@@ -1171,7 +1269,7 @@ window.addEventListener('hashchange', function(){ var h = viewFromHash(); if (h)
 
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
-  $('#clock').innerHTML = pad2(h) + '<span class="colon">:</span>' + pad2(d.getMinutes());
+  setClock(pad2(h) + ':' + pad2(d.getMinutes()));
   $('#date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
   var age = ageDays(birthday(), d);
   $('#age').textContent = age ? '生後' + age + '日目' : '';
@@ -1309,7 +1407,10 @@ function demoCal(){
 function demoTasks(){
   var t = dayStart(Date.now());
   function ymd(n){ var d = new Date(t + (n + .5) * 86400000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  return { done:3, items:[
+  // 見出しは tasks.md と同じ順（手続き → 育児 → 買い物 → 家 → その他）に並べる
+  var ORDER = ['手続き', '育児', '買い物', '家', 'その他'];
+  function byGroup(list){ return list.map(function(it, i){ return { it:it, i:i }; }).sort(function(a, b){ return ORDER.indexOf(a.it.group) - ORDER.indexOf(b.it.group) || a.i - b.i; }).map(function(x){ return x.it; }); }
+  return { done:3, items:byGroup([
     { text:'乳児医療証を受け取る', due:ymd(-1), group:'手続き' },
     { text:'出生届を出す', due:ymd(0), group:'手続き' },
     { text:'児童手当の申請', due:ymd(1), group:'手続き' },
@@ -1319,7 +1420,12 @@ function demoTasks(){
     { text:'おしりふき', due:null, group:'買い物' },
     { text:'内祝いのリストを作る', due:null, group:'家' },
     { text:'ベビーバスを片づける', due:null, group:'家' }
-  ] };
+  ].concat(/[?&]many\b/.test(location.search) ? [ // ?demo&many: タスクが多いときの見え方を確かめる
+    { text:'保育園の見学を申し込む', due:ymd(3), group:'育児' }, { text:'2か月の予防接種を予約', due:ymd(10), group:'育児' },
+    { text:'ベビーカーを選ぶ', due:null, group:'育児' }, { text:'抱っこひもの調整', due:null, group:'育児' },
+    { text:'綿棒', due:null, group:'買い物' }, { text:'ガーゼ', due:null, group:'買い物' }, { text:'哺乳びんの乳首（Mサイズ）', due:null, group:'買い物' },
+    { text:'網戸の修理を頼む', due:ymd(7), group:'家' }, { text:'冬服を出す', due:null, group:'家' }, { text:'粗大ごみの申し込み', due:ymd(4), group:'その他' }
+  ] : [])) };
 }
 function demoPlants(){
   var t = dayStart(Date.now());
@@ -1394,7 +1500,7 @@ document.addEventListener('keydown', function(e){
     revealGear(false);
     return;
   }
-  // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋ 追加」
+  // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋」
   if (view === 'dash' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
     var rows = Array.prototype.slice.call(document.querySelectorAll('#task-list .task:not(.ro)'));
     if (!$('#task-add').hidden) rows.unshift($('#task-add'));
