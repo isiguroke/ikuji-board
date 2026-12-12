@@ -867,7 +867,8 @@ function agoText(p, last, now){
   return days <= 0 ? '今日' + (p.time ? ' ' + p.time : '') : days === 1 ? 'きのう' + (p.time ? ' ' + p.time : '') : days + '日前（' + md(last) + '）';
 }
 // 今やるか・表示の言葉・並べる順のための数
-function careState(p, now){
+// ago: 植物は「これから」を「あと○日」ではなく、最後に水をあげてから「○日前」で出す
+function careState(p, now, ago){
   var today = dayStart(now), last = careLast(p);
   if (!p.every) return { due:false, free:true, sort:1e15, label: last != null ? '前回 ' + agoText(p, last, now) : '記録なし' };
   if (last == null) return { due:true, late:0, sort:1e15, label: p.unit === 'h' ? '今' : '今日' }; // 📅がなければ今やる
@@ -881,6 +882,7 @@ function careState(p, now){
   }
   var dueDay = addDay(dayStart(last), p.every), late = Math.round((today - dueDay) / 86400000);
   if (late >= 0) return { due:true, late:late, sort:late * 86400000, label: late > 0 ? late + '日遅れ' : '今日' };
+  if (ago){ var since = Math.round((today - dayStart(last)) / 86400000); return { due:false, sort:dueDay, label: since <= 0 ? '今日' : since + '日前' }; }
   return { due:false, sort:dueDay, label: done + (late === -1 ? 'あした' : 'あと' + (-late) + '日（' + md(dueDay) + '）') };
 }
 function renderCare(c, now){
@@ -897,7 +899,7 @@ function renderCare(c, now){
   var groups = [], due = [], later = [];
   (c.data.items || []).forEach(function(p, i){
     if (groups.indexOf(p.group) < 0) groups.push(p.group);
-    var row = { p:p, s:careState(p, now), i:i };
+    var row = { p:p, s:careState(p, now, c.kind === 'plants'), i:i };
     (row.s.due ? due : later).push(row);
   });
   // 見出し（置き場所・猫の名前）ごと。今やるほうは遅れている順、これからは近い順
