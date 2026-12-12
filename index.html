@@ -53,22 +53,22 @@ body { line-break:strict; font-kerning:normal }
 
 /* 見出しの行: 時計（左）・タブ（まんなか）・日付（右） */
 header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1em; font-size:var(--fs); color:var(--muted) }
-.clock { margin-left:var(--inset) }
+.clock { margin-left:calc(var(--inset) - .06em) } /* 数字の字の左の空き（.06em）の分だけ戻して、字の端をカードの中の字にそろえる */
 .date { margin-right:var(--inset); justify-self:end; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.25em .5em; min-width:0; font-weight:500 }
 .date > span { white-space:nowrap }
 
 /* 時計（Digit Swap）: 桁ごとの枠。変わった桁だけ、古い数字が上へ抜け、新しい数字が下から入る
    Noto Sans JP（600）の数字は送り幅 .58em・字の左右の空き .04em、コロンは送り幅 .31em・左右の空き .06em で、
    コロンの点の中心は数字の中心より .11em 低い。そのまま並べると「数字:数字」の間だけ広く、コロンが下がって見えるので、
-   数字の枠は .56em（左右 .03em ずつ詰める）、コロンの枠は .24em にして左右の空きを数字どうしの間（.06em）にそろえ、.11em 上げる。
+   数字の枠は .62em、コロンの枠は .31em にして、字と字の間をどこも .12em にそろえ、コロンを .11em 上げる。
    数字とコロンは同じ高さ・同じ行の高さの枠に入れて、ベースラインを合わせる（overflow:hidden の inline-block はベースラインが下端にずれるため） */
 .clock { justify-self:start; display:flex; align-items:stretch; font-weight:600; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1.1; color:var(--ink) }
 .clock .dg, .clock .sep { position:relative; display:block; height:1.1em; overflow:hidden; text-align:center }
-.clock .dg { width:.56em }
+.clock .dg { width:.62em }
 .clock .dg > span { position:absolute; left:-1em; right:-1em; top:0; bottom:0 }
 .clock .dg .in { animation:dg-in 420ms var(--ease) both }
 .clock .dg .out { animation:dg-out 220ms var(--ease) both }
-.clock .sep { width:.24em; overflow:visible }
+.clock .sep { width:.31em; overflow:visible }
 .clock .sep > span { position:absolute; left:-1em; right:-1em; top:-.11em }
 @keyframes dg-in { from { transform:translateY(80%); opacity:0; filter:blur(3px) } }
 @keyframes dg-out { to { transform:translateY(-80%); opacity:0; filter:blur(3px) } }
