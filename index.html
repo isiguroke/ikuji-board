@@ -799,10 +799,27 @@ function renderTasks(now){
   function topOf(it){ return it.parent != null ? byLine[it.parent] || it : it; }
   function isShop(it){ return topOf(it).group === '買い物'; }
   function secOf(it){ return whoOf(topOf(it)); }
-  // やることは、担当なし（ふたり）→ 夫 → 妻 の順に分ける。子は親の欄。買い物は担当で分けない。どちらもファイルの順のまま
+  // やることは、担当なし（ふたり）→ 妻（ママ）→ 夫（パパ）の順に分ける。子は親の欄。買い物は担当で分けない
   var secs = {}, todoN = 0, shop = [];
   WHO_ORDER.forEach(function(w){ secs[w] = []; });
   items.forEach(function(it){ if (isShop(it)) shop.push(it); else { secs[secOf(it)].push(it); todoN++; } });
+  // 欄の中は、期限のあるタスクを期限の近い順に上へ（同じ日はファイルの順）、期限のないタスクはその下にファイルの順で。子は親と一緒に動く
+  WHO_ORDER.forEach(function(w){ secs[w] = byDue(secs[w]); });
+  function byDue(list){
+    var blocks = [];
+    list.forEach(function(it){
+      var last = blocks[blocks.length - 1];
+      if (it.parent != null && last && last[0].line === it.parent) last.push(it); else blocks.push([it]);
+    });
+    blocks.forEach(function(b, i){ b.i = i; });
+    blocks.sort(function(a, b){
+      var x = a[0].due, y = b[0].due;
+      if (x && y && x !== y) return x < y ? -1 : 1;
+      if (!x !== !y) return x ? -1 : 1;
+      return a.i - b.i;
+    });
+    return [].concat.apply([], blocks);
+  }
   if (!todoN) addLi(list, 'msg-line', 'やることはありません');
   // 担当の欄ごとに、頭にピクトグラムの見出し。空の欄の見出しはふだんは畳んでおき、ドラッグしているあいだだけ開いて落とせるようにする
   WHO_ORDER.forEach(function(w){
@@ -834,6 +851,7 @@ function renderTasks(now){
       var who = par ? it.who : whoOf(it); // 親は、動かしてまだ書いていない担当も含めて見る
       if (sec != null && who && who !== sec) el.insertBefore(whoIcon(who, 'task-who'), el.firstChild.nextSibling);
       el.setAttribute('data-key', key);
+      if (it.due) el.setAttribute('data-due', it.due);
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
       el.setAttribute('aria-label', (par ? par.text + 'の中の ' : '') + it.text + (who ? '（担当 ' + WHO_NAME[who] + '）' : '') + (dueSay && !p ? '（' + dueSay + '）' : '') +
@@ -844,7 +862,7 @@ function renderTasks(now){
 
 /* ---------- 担当（夫・妻）のピクトグラム ---------- */
 // 線だけで、色は付けず字の色のまま。肩の形（角ばる／すそが広がる）で見分ける
-var WHO_ORDER = ['', '夫', '妻'];
+var WHO_ORDER = ['', '妻', '夫']; // 欄の順: ふたり → ママ → パパ
 var WHO_SVG = {
   '夫': '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20v-1a4.5 4.5 0 0 1 4.5-4.5h4a4.5 4.5 0 0 1 4.5 4.5v1"/>',
   '妻': '<circle cx="12" cy="8" r="3.2"/><path d="M5 20l2.4-3.9a3.5 3.5 0 0 1 3-1.6h3.2a3.5 3.5 0 0 1 3 1.6L19 20"/>'
@@ -1045,7 +1063,7 @@ function startDrag(x, y){
   var hole = document.createElement('li'); hole.className = 'drag-hole'; hole.style.height = h + 'px';
   li.parentNode.insertBefore(hole, li);
   rows.forEach(function(row){ row.classList.add('drag-away'); });
-  drag = { key:taskKey(it), line:it.line, text:it.text, from:whoOf(it), to:whoOf(it), ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
+  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', from:whoOf(it), to:whoOf(it), ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
   markHead();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
@@ -1054,13 +1072,21 @@ function startDrag(x, y){
 function moveDrag(x, y){
   var list = $('#task-list');
   drag.ghost.style.transform = 'translate(' + Math.round(x - drag.dx) + 'px,' + Math.round(y - drag.dy) + 'px)';
-  // 欄: 指の高さより上にある、いちばん下の見出し。場所: その欄で、指が上半分より上にある最初のタスクの前（なければ欄の最後）
+  // 欄: 指の高さより上にある、いちばん下の見出し。
+  // 場所: 期限のあるタスクは、その欄の期限の順の位置（指の高さによらない）。
+  // 期限のないタスクは、その欄の期限のないタスクのうち、指が上半分より上にある最初のタスクの前（なければ欄の最後）
   var heads = list.querySelectorAll('.who-head'), to = heads.length ? heads[0].getAttribute('data-who') : drag.from, head = heads[0];
   for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y){ to = heads[i].getAttribute('data-who'); head = heads[i]; }
   var ref = null;
   for (var n = head && head.nextElementSibling; n; n = n.nextElementSibling){
     if (n.classList.contains('who-head')){ ref = n; break; }
     if (!n.classList.contains('task') || n.classList.contains('child') || n.classList.contains('drag-away')) continue;
+    var due = n.getAttribute('data-due') || '';
+    if (drag.due){
+      if (!due || due > drag.due || (due === drag.due && parseInt(n.getAttribute('data-key'), 10) > drag.line)){ ref = n; break; }
+      continue;
+    }
+    if (due) continue; // 期限のないタスクは、期限のあるタスクより上には置けない
     var b = n.getBoundingClientRect();
     if (y < b.top + b.height / 2){ ref = n; break; }
   }
@@ -1093,6 +1119,7 @@ function moveHole(ref){
 // すき間の場所を、すぐ下のタスクの前（before）か、すぐ上のタスクの後ろ（after）として書く。欄が空なら場所は変えない
 function holeOp(d){
   var op = { key:d.key, line:d.line, text:d.text, who:d.to };
+  if (d.due) return op; // 期限のあるタスクは期限の順に並ぶので、場所は変えない
   function skip(n){ return n && (n.classList.contains('drag-away') || n.classList.contains('drag-hole')); }
   var n = d.hole.nextElementSibling;
   while (skip(n)) n = n.nextElementSibling;
