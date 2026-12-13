@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: POST /api/tasks
-// ボードから GitHub の tasks.md を書き換えてコミットする。できるのは次の2つだけ。
+// ボードから GitHub の tasks.md を書き換えてコミットする。できるのは次の3つだけ。
 //
 // 1. 完了にする: { "action": "done", "line": 12, "text": "出生届を出す", "under": "" }
 //    該当行を「- [ ]」から「- [x]」に書き換える。line はファイルの何行目か（/api/data が返したもの）、
@@ -9,6 +9,10 @@
 // 2. 追加する: { "action": "add", "text": "おしりふき", "group": "買い物", "due": "2026-12-20" }
 //    「## 買い物」の見出しの中の最後のタスクの次に「- [ ] おしりふき 📅 2026-12-20」を1行足す（due は省略できる）。
 //    見出しがなければ足さない（見出しはファイルの決まりで5つに固定）。同じ文字の「まだ」のタスクがあれば duplicate を返す。
+// 3. 担当を変える: { "action": "who", "changes": [{ "line": 12, "text": "子を健康保険に入れる", "who": "妻" }, ...] }
+//    ボードは、動かし終えてしばらくしてから、まとめて1回のコミットで送る（行き来させてもコミットが増えないように）。
+//    字下げなしのタスクの行の、名前の後ろの「 夫」「 妻」を書き換える（who が "" なら外す）。期限（📅）はそのまま残す。
+//    子の行と、## 買い物 のタスクは変えない（子は親の欄に入り、買い物は担当で分けないため）。
 // 返すもの: { ok: true, tasks: <読み直したタスク> } か { error: { code } }
 //
 // 使う環境変数は /api/data と同じ（TASKS_GITHUB_*）。TASKS_GITHUB_TOKEN には、対象のリポジトリの
@@ -40,6 +44,11 @@ export async function onRequestPost({ request, env }) {
   if (body && body.action === 'done') {
     if (!Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string' || (body.under != null && typeof body.under !== 'string')) return json({ error: { code: 'bad_request' } }, 400);
     change = markDone(body.line, body.text, body.under || '');
+  } else if (body && body.action === 'who') {
+    const list = Array.isArray(body.changes) ? body.changes : [body];
+    const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0;
+    if (!list.length || list.length > 30 || list.some(bad)) return json({ error: { code: 'bad_request' } }, 400);
+    change = setWhoMany(list);
   } else if (body && body.action === 'add') {
     const add = checkAdd(body);
     if (add.error) return json(add, 400);
@@ -88,19 +97,23 @@ export async function commitFile(cfg, change, parse, remember, key) {
   return json({ error: { code: 'conflict' } }, 409);
 }
 
+// 送られてきた行が、いまも同じ文字の「まだ」のタスクか確かめて、そのタスクを返す（なければ null）。
+// 行がずれただけなら、同じ文字（子なら親も同じ）のタスクが1つだけあるときに限ってそちらを使う
+function findItem(before, line, text, under) {
+  const byLine = (n) => before.items.find((it) => it.line === n);
+  const underOf = (it) => (it.parent != null ? (byLine(it.parent) || {}).text || '' : '');
+  const item = byLine(line);
+  if (item && item.text === text && underOf(item) === under) return item;
+  const same = before.items.filter((it) => it.text === text && underOf(it) === under);
+  return same.length === 1 ? same[0] : null;
+}
+
 // 完了にする: lines を書き換え、コミットメッセージを返す
 export function markDone(line, text, under) {
   return (lines, before) => {
     const byLine = (n) => before.items.find((it) => it.line === n);
-    const underOf = (it) => (it.parent != null ? (byLine(it.parent) || {}).text || '' : '');
-    // 送られてきた行が、いまも同じ文字の「まだ」のタスクか確かめる
-    let item = byLine(line);
-    if (!item || item.text !== text || underOf(item) !== under) {
-      // 行がずれただけなら、同じ文字（子なら親も同じ）のタスクが1つだけあるときに限ってそちらを使う
-      const same = before.items.filter((it) => it.text === text && underOf(it) === under);
-      if (same.length !== 1) return { error: { code: 'conflict' } };
-      item = same[0];
-    }
+    const item = findItem(before, line, text, under);
+    if (!item) return { error: { code: 'conflict' } };
     if (!check(lines, item.line)) return { error: { code: 'conflict' } };
     let message = 'タスク: ' + text.slice(0, 60) + ' を完了（ボードから）';
     if (item.sub) {
@@ -116,6 +129,53 @@ export function markDone(line, text, under) {
     return { message };
   };
 }
+// 担当を変える: 名前の後ろの「 夫」「 妻」を書き換える。期限（📅 など）の位置と書き方はそのまま残す
+const OPEN_LINE = /^([-*+]\s+\[ \]\s+)(.*)$/;
+const DUE_IN = /(?:📅|期限[:：]?|due[:：]?)?\s*\d{4}-\d{2}-\d{2}/i;
+const WHO_END = / (夫|妻)[ \t]*$/;
+export function setWho(line, text, who) {
+  return (lines, before) => {
+    const item = findItem(before, line, text, '');
+    if (!item || item.parent != null) return { error: { code: 'conflict' } };
+    if (item.group === '買い物') return { error: { code: 'bad_request' } };
+    if ((item.who || '') === who) return { unchanged: true };
+    const m = OPEN_LINE.exec(lines[item.line] || ''); // 字下げなしの「まだ」の行だけ
+    if (!m) return { error: { code: 'conflict' } };
+    const body = m[2], d = DUE_IN.exec(body), add = who ? ' ' + who : '';
+    let next;
+    if (d) {
+      // 「名前 夫 📅 日付」でも「名前 📅 日付 夫」でも、担当は名前のすぐ後ろ（期限の前）に置き直す
+      const pre = body.slice(0, d.index).replace(WHO_END, '').replace(/[ \t]+$/, '');
+      const post = body.slice(d.index + d[0].length).replace(WHO_END, '');
+      // 期限が行の頭にある書き方（「期限: 日付 名前」）では、担当は行の最後に置く
+      next = pre ? pre + add + ' ' + d[0].trim() + post : d[0].trim() + post.replace(/[ \t]+$/, '') + add;
+    } else {
+      next = body.replace(WHO_END, '').replace(/[ \t]+$/, '') + add;
+    }
+    // 書き換えた行をボードが読むと、名前と期限は同じで、担当だけが変わっているか確かめる
+    const back = parseTasks('## ' + item.group + '\n' + m[1] + next).items[0];
+    if (!back || back.text !== item.text || back.due !== item.due || (back.who || '') !== who) return { error: { code: 'conflict' } };
+    lines[item.line] = m[1] + next;
+    return { message: 'タスク: ' + text.slice(0, 60) + ' の担当を' + (who ? who + 'に' : '外す') + '（ボードから）' };
+  };
+}
+
+// いくつかの担当の変更を、1回のコミットにまとめる。どれか1つでも当てられなければ、どれも書き換えない
+export function setWhoMany(list) {
+  return (lines, before) => {
+    const changed = [];
+    let message = '';
+    for (const c of list) {
+      const r = setWho(c.line, c.text, c.who)(lines, before);
+      if (r.error) return r;
+      if (!r.unchanged) { changed.push(c); message = r.message; }
+    }
+    if (!changed.length) return { unchanged: true };
+    if (changed.length > 1) message = 'タスク: 担当を変える（ボードから）: ' + changed.map((c) => c.text.slice(0, 30) + '→' + (c.who || 'なし')).join('、');
+    return { message };
+  };
+}
+
 // その行の「- [ ]」を「- [x]」にする。まだのタスクの行でなければ何もしないで false
 function check(lines, n) {
   const m = TASK_LINE.exec(lines[n] || '');
