@@ -287,6 +287,7 @@ body:not(.dragging) .who-head.empty:first-child + .who-head { margin-top:.5em }
 .wx-temp small { font-size:var(--fs); font-weight:500; color:var(--muted); vertical-align:.8em; margin-left:.05em; letter-spacing:0 }
 .wx-meta { min-width:0; display:flex; flex-direction:column; gap:.25em; align-self:flex-end; padding-bottom:var(--wx-base, .5em) }
 .wx-range { font-size:var(--fs-s); color:var(--muted); white-space:nowrap }
+.wx-src { font-size:var(--fs-s); color:var(--muted); white-space:nowrap; opacity:.7 } /* アメダスの出典（観測所と時刻） */
 .hi { color:var(--ink) } .lo { color:var(--muted) }
 .wx-hours { list-style:none; margin:1.5em 0 0; padding:1.25em 0 0; border-top:1px solid var(--line); display:flex; gap:.25em; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scrollbar-width:none; -webkit-overflow-scrolling:touch; text-align:center }
 .wx-hours::-webkit-scrollbar { display:none }
@@ -1507,6 +1508,13 @@ function wxKind(code, day){
 function wxIcon(k, label){ return '<svg class="wx-ico k-' + k + '" viewBox="0 0 24 24" ' + (label ? 'role="img" aria-label="' + label + '"' : 'aria-hidden="true"') + '>' + WX_SVG[k] + '</svg>'; }
 function deg(x){ return typeof x === 'number' && isFinite(x) ? Math.round(x) + '°' : '—'; }
 
+// いまの気温と雨をアメダスの観測で出したときの出典（気象庁ホームページの利用規約で、出典を書く決まり）
+function escHtml(x){ return String(x).replace(/[&<>"']/g, function(c){ return '&#' + c.charCodeAt(0) + ';'; }); }
+function obsNote(o){
+  if (!o || !o.time) return '';
+  var at = o.temp || (o.rain && o.rain[0]) || '';
+  return '<div class="wx-src">気象庁 ' + escHtml(at) + ' ' + hm(o.time) + '</div>';
+}
 function renderWeather(now){
   var box = $('#weather');
   var why = unavailable(weather, 'WEATHER_LAT と WEATHER_LON');
@@ -1520,6 +1528,7 @@ function renderWeather(now){
     '<div class="wx-temp">' + (typeof n.temp === 'number' ? Math.round(n.temp) : '—') + '<small>°C</small></div>' +
     '<div class="wx-meta">' +
     (d0 ? '<div class="wx-range"><span class="hi">' + deg(d0.max) + '</span> / <span class="lo">' + deg(d0.min) + '</span></div>' : '') +
+    obsNote(n.obs) +
     '</div></div>';
   // 1時間ごと: 先頭は「今」、そのあと24時間先まで
   var next = (weather.hours || []).filter(function(h){ return h.t > now; }).slice(0, 24);
@@ -1855,7 +1864,7 @@ function demoWeather(){
     hours.push({ t:t, temp:8 + 5 * Math.sin((hr - 9) / 24 * 2 * Math.PI), code:codes[Math.floor(i / 3) % codes.length], pop:[0, 10, 10, 20, 30, 60, 70, 40, 20, 10][Math.floor(i / 3) % 10], day:hr >= 7 && hr < 17 });
   }
   var t0 = dayStart(now);
-  return { now:{ temp:hours[0].temp, code:hours[0].code, day:hours[0].day }, hours:hours,
+  return { now:{ temp:hours[0].temp, code:hours[0].code, day:hours[0].day, obs:{ time:Math.floor(now / 600000) * 600000, temp:'豊中', rain:['豊中'] } }, hours:hours,
     days:[{ t:t0, code:61, max:13, min:3, pop:70 }, { t:dayStart(t0 + 36 * HOUR), code:1, max:15, min:4, pop:10 }] };
 }
 

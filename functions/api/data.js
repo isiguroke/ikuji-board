@@ -19,7 +19,8 @@
 //   PLANTS_GITHUB_PATH  植物の水やりのファイルのパス（任意。既定 plants.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   CATS_GITHUB_PATH    猫の世話のファイルのパス（任意。既定 cats.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   FOOD_GITHUB_PATH    猫の食べたフードの量のファイルのパス（任意。既定 cat-food.md。読むだけ）
-//   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。Open-Meteo から取得）
+//   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。予報は Open-Meteo、いまの気温と雨は気象庁のアメダス）
+//   AMEDAS_STATION      いまの気温と雨に使うアメダスの観測所の番号（任意。既定は WEATHER_LAT/LON にいちばん近い観測所）
 //
 // Cloudflare Access のログインを通ったリクエストかどうかを、ここでも署名付きトークンで確かめる。
 // Access の設定が漏れていても、ログインしていない人にデータを返さないため。
@@ -34,7 +35,7 @@ const MAX_TASKS = 100;
 const DAY = 86400000;
 
 // 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
-const memo = { piyolog: null, calendar: null, tasks: null, plants: null, cats: null, food: null, weather: null, birthday: null, certs: null };
+const memo = { amedas: null, amedasTable: null, piyolog: null, calendar: null, tasks: null, plants: null, cats: null, food: null, weather: null, birthday: null, certs: null };
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
@@ -417,7 +418,14 @@ async function getWeather(env, tz) {
   if (!isFinite(lat) || !isFinite(lon)) return null;
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return { error: { code: 'bad_location' } };
   const hit = memo.weather;
-  if (hit && Date.now() - hit.at < WEATHER_TTL) return hit.value;
+  const forecast = hit && Date.now() - hit.at < WEATHER_TTL ? hit.value : await getForecast(lat, lon, tz);
+  if (forecast.error) return forecast;
+  // いまの気温と雨は、アメダスの観測で置き換える（読めなければ予報のまま）
+  const obs = await getAmedas(env, lat, lon);
+  return obs ? Object.assign({}, forecast, { now: withObs(forecast.now, obs) }) : forecast;
+}
+
+async function getForecast(lat, lon, tz) {
   const q = new URLSearchParams({
     latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: tz, timeformat: 'unixtime', forecast_days: '3', // 夜でも24時間先まで出せるように
     current: 'temperature_2m,weather_code,is_day',
@@ -440,6 +448,118 @@ async function getWeather(env, tz) {
   }
   memo.weather = { at: Date.now(), value };
   return value;
+}
+
+/* ---------- アメダス（気象庁の観測。いまの気温と、雨が降っているか） ---------- */
+// 出典：気象庁ホームページ（https://www.jma.go.jp/bosai/amedas/）。観測の値で予報のいまの気温と天気を置き換えて（加工して）出す。
+// 気温は、気温を測っているいちばん近い観測所。雨は、雨を測っている近くの観測所（15km 以内で近い順に2か所まで）のどれかで、
+// 直近30分の10分間降水量に 0 より大きい値があれば「降っている」とみなす（雨量計は 0.5mm きざみなので、霧雨は数回に1回しか出ない）。
+// 観測が40分より古いときや読めないときは使わない（予報のまま）。
+const AMEDAS = 'https://www.jma.go.jp/bosai/amedas/';
+const AMEDAS_TTL = 5 * 60 * 1000;          // 観測は10分ごとに出るので、5分に1回読む
+const AMEDAS_TABLE_TTL = 24 * 60 * 60 * 1000; // 観測所の一覧は1日に1回
+const AMEDAS_STALE = 40 * 60 * 1000;
+const RAIN_WINDOW = 30 * 60 * 1000;
+
+async function getAmedas(env, lat, lon) {
+  const hit = memo.amedas;
+  if (hit && Date.now() - hit.at < AMEDAS_TTL) return hit.value;
+  let value = null;
+  try {
+    const st = await amedasStations(env, lat, lon);
+    if (st) {
+      const t = await (await fetch(AMEDAS + 'data/latest_time.txt')).text();
+      const latest = Date.parse(t.trim());
+      if (!isFinite(latest)) throw new Error('bad time');
+      const ids = [...new Set([st.temp && st.temp.id, ...st.rain.map((r) => r.id)].filter(Boolean))];
+      const data = {};
+      await Promise.all(ids.map(async (id) => { data[id] = await amedasPoint(id, latest); }));
+      value = amedasNow(st, data, latest, Date.now());
+    }
+  } catch (e) { value = null; }
+  memo.amedas = { at: Date.now(), value };
+  return value;
+}
+
+// 観測所の一覧から、気温と雨に使う観測所を選ぶ
+async function amedasStations(env, lat, lon) {
+  const hit = memo.amedasTable;
+  let table = hit && Date.now() - hit.at < AMEDAS_TABLE_TTL ? hit.value : null;
+  if (!table) {
+    const res = await fetch(AMEDAS + 'const/amedastable.json');
+    if (!res.ok) throw new Error('http ' + res.status);
+    table = await res.json();
+    memo.amedasTable = { at: Date.now(), value: table };
+  }
+  return pickStations(table, lat, lon, (env.AMEDAS_STATION || '').trim());
+}
+
+export function pickStations(table, lat, lon, fixed) {
+  const deg = (v) => (Array.isArray(v) ? v[0] + v[1] / 60 : NaN);
+  const list = Object.keys(table).map((id) => {
+    const v = table[id], la = deg(v.lat), lo = deg(v.lon);
+    const km = Math.hypot((la - lat) * 111, (lo - lon) * 111 * Math.cos(lat * Math.PI / 180));
+    const el = String(v.elems || '');
+    return { id, name: String(v.kjName || id).slice(0, 20), km, temp: el[0] === '1', rain: el[1] === '1' };
+  }).filter((x) => isFinite(x.km)).sort((a, b) => a.km - b.km);
+  const own = fixed && list.find((x) => x.id === fixed);
+  const temp = own && own.temp ? own : list.find((x) => x.temp) || null;
+  let rain = own && own.rain ? [own] : list.filter((x) => x.rain && x.km <= 15).slice(0, 2);
+  if (!rain.length) rain = list.filter((x) => x.rain).slice(0, 1);
+  return temp || rain.length ? { temp, rain } : null;
+}
+
+// 観測所1つの、いちばん新しい3時間分のファイル（とその前のファイル）を読む。キーは YYYYMMDDHHMMSS（日本時間）
+async function amedasPoint(id, latest) {
+  if (!/^\d{5}$/.test(id)) return {};
+  const out = {};
+  for (const t of [latest, latest - 3 * 3600000]) {
+    const j = new Date(t + 9 * 3600000); // 日本時間
+    const ymd = j.toISOString().slice(0, 10).replace(/-/g, '');
+    const h3 = String(Math.floor(j.getUTCHours() / 3) * 3).padStart(2, '0');
+    try {
+      const res = await fetch(AMEDAS + 'data/point/' + id + '/' + ymd + '_' + h3 + '.json');
+      if (res.ok) Object.assign(out, await res.json());
+    } catch (e) { /* 読めない分は使わない */ }
+    if (Object.keys(out).length >= 3) break; // 直近30分が入っていれば前のファイルは読まない
+  }
+  return out;
+}
+
+const jstKeyToMs = (k) => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8), +k.slice(8, 10), +k.slice(10, 12)) - 9 * 3600000;
+const good = (v) => Array.isArray(v) && typeof v[0] === 'number' && v[1] === 0; // 品質の印が 0（正常）のものだけ
+
+// 観測から、いまの気温と雨を決める
+export function amedasNow(st, data, latest, now) {
+  if (now - latest > AMEDAS_STALE) return null;
+  const out = { time: latest, temp: null, tempAt: '', rain: null, rainAt: [] };
+  if (st.temp) {
+    const rows = data[st.temp.id] || {};
+    const k = Object.keys(rows).filter((k) => good(rows[k].temp) && now - jstKeyToMs(k) <= AMEDAS_STALE).sort().pop();
+    if (k) { out.temp = rows[k].temp[0]; out.tempAt = st.temp.name; out.time = jstKeyToMs(k); }
+  }
+  let seen = false;
+  for (const r of st.rain) {
+    const rows = data[r.id] || {};
+    const ks = Object.keys(rows).filter((k) => good(rows[k].precipitation10m) && latest - jstKeyToMs(k) < RAIN_WINDOW);
+    if (!ks.length) continue;
+    seen = true;
+    out.rainAt.push(r.name);
+    if (ks.some((k) => rows[k].precipitation10m[0] > 0)) out.rain = true;
+  }
+  if (seen && out.rain !== true) out.rain = false;
+  return out.temp == null && out.rain == null ? null : out;
+}
+
+// 予報のいまの値に、観測を重ねる。降っているのに予報が降水なしなら雨（寒ければ雪）、降っていないのに予報が降水ありならくもりにする
+const WET = (c) => (c >= 51 && c <= 67) || (c >= 71 && c <= 77) || (c >= 80 && c <= 86) || c >= 95;
+export function withObs(now, obs) {
+  const n = Object.assign({}, now);
+  if (typeof obs.temp === 'number') n.temp = obs.temp;
+  if (obs.rain === true && !WET(n.code)) n.code = typeof n.temp === 'number' && n.temp <= 1 ? 71 : 61;
+  if (obs.rain === false && WET(n.code)) n.code = 3;
+  n.obs = { time: obs.time, temp: obs.tempAt || '', rain: obs.rainAt };
+  return n;
 }
 
 /* ---------- iCalendar の読み取り（Google カレンダーの出力に必要な範囲） ---------- */
