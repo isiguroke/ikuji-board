@@ -197,7 +197,8 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task.child { margin-left:2em; font-size:.875em; padding:.35em 0 }
 .task.checking .task-who { opacity:.5 }
 /* 担当のドラッグ: 長押しの印やメニューを出さない。持ち上げた行は浮いた札にして指に付いてくる。元の行は薄く残す */
-.task { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
+/* 指を置く欄ごと（行のあいだのすき間・欄の見出しも含む）と、持ち上げた札、持ち上げているあいだの画面全体で、文字を選ばない（スマホの長押しで文字が選ばれ、コピーのメニューが出ないように） */
+#task-list, #shop-list, .task, .drag-ghost, body.dragging, body.dragging * { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
 body.dragging, body.dragging * { cursor:grabbing !important }
 /* 持ち上げた札: 外の箱が指に付いて動き、中の札が少し大きくなって影を落とす。落とすと、すき間の位置へ動いて元の大きさに戻る */
 .drag-ghost { position:fixed; left:0; top:0; z-index:40; pointer-events:none; will-change:transform }
@@ -1041,10 +1042,14 @@ document.addEventListener('pointercancel', function(e){ if (drag && e.pointerId 
 // 持ち上げているあいだは、指の動きで画面がスクロールしないようにする
 document.addEventListener('touchmove', function(e){ if (drag) e.preventDefault(); }, { passive:false });
 document.addEventListener('contextmenu', function(e){ if (drag || press) e.preventDefault(); }); // 長押しのメニューを出さない
+// 長押しのあいだと持ち上げているあいだは、文字を選び始めない。もし選ばれていたら外す
+document.addEventListener('selectstart', function(e){ if (drag || press) e.preventDefault(); });
+function clearSelection(){ try { var sel = window.getSelection && window.getSelection(); if (sel && sel.rangeCount) sel.removeAllRanges(); } catch(err){} }
 
 function startDrag(x, y){
   var it = taskByKey(press.key), li = press.li, id = press.id;
   clearPress();
+  clearSelection();
   if (!canDrag(it) || !li.isConnected) return;
   // 動かす行: 親と、そのすぐ下に続く子
   var rows = [li], n = li.nextElementSibling;
