@@ -1,9 +1,11 @@
 // Cloudflare Pages Function: POST /api/tasks
 // ボードから GitHub の tasks.md を書き換えてコミットする。できるのは次の2つだけ。
 //
-// 1. 完了にする: { "action": "done", "line": 12, "text": "出生届を出す" }
+// 1. 完了にする: { "action": "done", "line": 12, "text": "出生届を出す", "under": "" }
 //    該当行を「- [ ]」から「- [x]」に書き換える。line はファイルの何行目か（/api/data が返したもの）、
-//    text はそのときの表示の文字。その行の文字が変わっていたら（エージェントが書き換えた直後など）、書き換えずに conflict を返す。
+//    text はそのときの表示の文字、under は子のときの親の文字（親・ふつうのタスクなら "" か省略）。
+//    その行の文字が変わっていたら（エージェントが書き換えた直後など）、書き換えずに conflict を返す。
+//    親なら、まだの子もまとめて「- [x]」にする。子で、それで親の子が全部済んだら、親も同じコミットで「- [x]」にする。
 // 2. 追加する: { "action": "add", "text": "おしりふき", "group": "買い物", "due": "2026-12-20" }
 //    「## 買い物」の見出しの中の最後のタスクの次に「- [ ] おしりふき 📅 2026-12-20」を1行足す（due は省略できる）。
 //    見出しがなければ足さない（見出しはファイルの決まりで5つに固定）。同じ文字の「まだ」のタスクがあれば duplicate を返す。
@@ -16,6 +18,7 @@ import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, rem
 
 const TASK_LINE = /^(\s*[-*+]\s+\[) (\]\s+.*)$/;
 const ANY_TASK = /^\s*[-*+]\s+\[[ xX]\]\s+/;
+const DONE_LINE = /^\s*[-*+]\s+\[[xX]\]\s+/;
 const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/;
 const MAX_TEXT = 40;
 
@@ -35,8 +38,8 @@ export async function onRequestPost({ request, env }) {
   const body = await request.json().catch(() => null);
   let change;
   if (body && body.action === 'done') {
-    if (!Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string') return json({ error: { code: 'bad_request' } }, 400);
-    change = markDone(body.line, body.text);
+    if (!Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string' || (body.under != null && typeof body.under !== 'string')) return json({ error: { code: 'bad_request' } }, 400);
+    change = markDone(body.line, body.text, body.under || '');
   } else if (body && body.action === 'add') {
     const add = checkAdd(body);
     if (add.error) return json(add, 400);
@@ -86,26 +89,43 @@ export async function commitFile(cfg, change, parse, remember, key) {
 }
 
 // 完了にする: lines を書き換え、コミットメッセージを返す
-function markDone(line, text) {
+export function markDone(line, text, under) {
   return (lines, before) => {
+    const byLine = (n) => before.items.find((it) => it.line === n);
+    const underOf = (it) => (it.parent != null ? (byLine(it.parent) || {}).text || '' : '');
     // 送られてきた行が、いまも同じ文字の「まだ」のタスクか確かめる
-    let at = line;
-    const item = before.items.find((it) => it.line === at);
-    if (!item || item.text !== text) {
-      // 行がずれただけなら、同じ文字のタスクが1つだけあるときに限ってそちらを使う
-      const same = before.items.filter((it) => it.text === text);
+    let item = byLine(line);
+    if (!item || item.text !== text || underOf(item) !== under) {
+      // 行がずれただけなら、同じ文字（子なら親も同じ）のタスクが1つだけあるときに限ってそちらを使う
+      const same = before.items.filter((it) => it.text === text && underOf(it) === under);
       if (same.length !== 1) return { error: { code: 'conflict' } };
-      at = same[0].line;
+      item = same[0];
     }
-    const m = TASK_LINE.exec(lines[at]);
-    if (!m) return { error: { code: 'conflict' } };
-    lines[at] = m[1] + 'x' + m[2];
-    return { message: 'タスク: ' + text.slice(0, 60) + ' を完了（ボードから）' };
+    if (!check(lines, item.line)) return { error: { code: 'conflict' } };
+    let message = 'タスク: ' + text.slice(0, 60) + ' を完了（ボードから）';
+    if (item.sub) {
+      // 親: まだの子もまとめて済みに
+      item.sub.forEach((n) => check(lines, n));
+    } else if (item.parent != null) {
+      // 子: これで親の子が全部済んだら、親も済みに
+      const parent = byLine(item.parent);
+      if (parent && parent.sub.every((n) => DONE_LINE.test(lines[n])) && check(lines, parent.line)) {
+        message = 'タスク: ' + text.slice(0, 60) + ' を完了、' + parent.text.slice(0, 60) + ' も完了（ボードから）';
+      }
+    }
+    return { message };
   };
+}
+// その行の「- [ ]」を「- [x]」にする。まだのタスクの行でなければ何もしないで false
+function check(lines, n) {
+  const m = TASK_LINE.exec(lines[n] || '');
+  if (!m) return false;
+  lines[n] = m[1] + 'x' + m[2];
+  return true;
 }
 
 // 追加する内容を確かめて整える
-function checkAdd(body) {
+export function checkAdd(body) {
   if (typeof body.text !== 'string' || typeof body.group !== 'string') return { error: { code: 'bad_request' } };
   const text = body.text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   const group = body.group.trim();
@@ -120,15 +140,16 @@ function checkAdd(body) {
   }
   const line = '- [ ] ' + text + (due ? ' 📅 ' + due : '');
   // 足した行をボードが読むと同じ文字・同じ期限になるか（記号や日付が入っていると変わる）
+  // 末尾の「 夫」「 妻」は担当として読まれるので、名前＋担当で比べる
   const back = parseTasks('## ' + group + '\n' + line).items[0];
-  if (!back || back.text !== text || back.due !== due) return { error: { code: 'bad_text' } };
-  return { text, group, due, line };
+  if (!back || back.text + (back.who ? ' ' + back.who : '') !== text || back.due !== due) return { error: { code: 'bad_text' } };
+  return { text, name: back.text, group, due, line };
 }
 
 // 追加する: 見出しの中の最後のタスク（なければ見出し）の次の行に足す
-function addTask(add) {
+export function addTask(add) {
   return (lines, before) => {
-    if (before.items.some((it) => it.text === add.text)) return { error: { code: 'duplicate' } };
+    if (before.items.some((it) => it.text === add.name)) return { error: { code: 'duplicate' } };
     let head = -1, end = lines.length, inCode = false;
     for (let i = 0; i < lines.length; i++) {
       if (/^\s*(```|~~~)/.test(lines[i])) { inCode = !inCode; continue; }

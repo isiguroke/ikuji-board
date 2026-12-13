@@ -84,6 +84,12 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .tabs button svg { display:block; width:1.25em; height:1.25em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 #tab-dash { padding-top:.5em; padding-bottom:.5em } /* アイコン（1.25em）の高さを、字の行（1.5em）とそろえる */
 .tabs button[aria-selected="true"] { color:var(--bg) }
+/* いまやるの件数: タブの名前の右の小さな札。遅れがあれば赤、なければ黄（期限の札と同じ色） */
+.tab-badge { display:inline-flex; align-items:center; justify-content:center; min-width:1.5em; height:1.5em; margin-left:.375em; padding:0 .4em; font-size:var(--fs-s); font-weight:500; line-height:1; vertical-align:.1em; border-radius:999px; color:var(--warn-ink); background:rgba(249,163,0,.14); border:1px solid rgba(249,163,0,.35); font-variant-numeric:tabular-nums }
+.tab-badge.late { color:var(--over-ink); background:rgba(238,52,59,.14); border-color:rgba(238,52,59,.4) }
+/* 選んだタブ（白い丸の上）では、薄い色だと見えないので、塗りつぶした札にする */
+.tabs button[aria-selected="true"] .tab-badge { color:#1a1a1a; background:#f9a300; border-color:#f9a300 }
+.tabs button[aria-selected="true"] .tab-badge.late { color:#fff; background:#e5343b; border-color:#e5343b }
 .tabs:not(.ready) button[aria-selected="true"] { background:var(--ink) } /* JS が丸を置くまでの代わり */
 
 /* 切り替える画面 */
@@ -161,14 +167,34 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .msg-line { color:var(--muted); font-size:var(--fs-s) }
 
 /* タスク: 見出しはグループ名。各行は Checkbox ＋ 名前 ＋ 期限（Badge） */
-.group { display:flex; align-items:center; gap:.75em; font-size:var(--fs-s); font-weight:600; line-height:1.5; color:var(--ink-2); margin-top:1.5em; padding-bottom:.375em }
+.group { display:flex; align-items:center; gap:.75em; font-size:var(--fs-s); font-weight:600; line-height:1.5; color:var(--ink-2); margin-top:2.5em; padding-bottom:.625em }
 .group::after { content:""; flex:1; height:1px; background:var(--line-2) } /* 見出しの右に細い線を伸ばして、まとまりの切れ目を見せる */
 .group:first-child { margin-top:0 }
-.task, .plant { position:relative; display:flex; align-items:center; gap:1em; padding:.3em 0; line-height:1.5; cursor:pointer; border-radius:.5em; -webkit-tap-highlight-color:transparent }
+/* タスクの欄の「お世話」「やること」「買い物」は、本文と同じ大きさの灰色の字。
+   カードの名前「タスク」（白）とは色で、下のピクトグラムの見出しとは大きさで見分ける。下の中身とは広めにあける */
+#task-list .group { font-size:var(--fs); color:var(--ink-2); margin-top:2em; padding-bottom:.75em }
+#task-list .group:first-child { margin-top:.5em }
+.task, .plant { position:relative; display:flex; align-items:center; gap:1em; padding:.45em 0; line-height:1.5; cursor:pointer; border-radius:.5em; -webkit-tap-highlight-color:transparent }
 /* Checkbox: 角丸の四角（h-5 w-5 rounded-md border-2） */
 .task::before, .plant::before { content:""; flex:none; width:1.125em; height:1.125em; border:2px solid rgba(134,134,134,.5); border-radius:.35em; transition:background-color 200ms var(--ease), border-color 200ms var(--ease), transform 160ms var(--ease) }
 .task:active::before, .plant:active::before { transform:scale(.92) }
-.task-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.task-text { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* 担当（夫・妻）: 名前のすぐ右に小さな札。期限は右端に寄せる */
+.task-who { flex:none; margin-left:-.25em }
+.task-who .who-sq { display:block; transform:translateY(-.06em) } /* 字の並びの中に置くと下がるので、行の真ん中にそろえる（行は align-items:center）。人の形は下が重いので、さらに少し上げて字の真ん中に合わせる */
+/* ピクトグラムは正方形の中に、線だけで描く（板や枠は付けない。線は字の色） */
+.who-sq { display:inline-block; width:1.375em; height:1.375em; color:var(--ink-2); vertical-align:middle }
+.who-sq svg { display:block; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+/* 担当ごとの欄の見出し: 人のピクトグラムだけ（ふたり → パパ → ママ）。読み上げでは「パパの担当」などと言う */
+.who-head { display:flex; align-items:center; gap:.5em; color:var(--ink-2); margin-top:1.5em; padding-bottom:.5em }
+.who-head:first-child { margin-top:.5em } /* アイコンは字より大きく、上に行のような余白もないので、カードの題との間を少し足して、ほかのカードの題と中身の間と同じに見せる */
+/* アイコンだけだと見出しに見えないので、右へ細い線を伸ばして区切りにする（「やること」などの線より薄い） */
+.who-head::after { content:""; flex:1; height:1px; background:var(--line-2) }
+.who-head .who-sq { flex:none; width:1.5em; height:1.5em; color:var(--ink-2) } /* タスクの名前より目立たないよう、灰色の細い線で控えめに。線の左端は viewBox でチェックの四角の左端にそろえる（HEAD_BOX） */
+.task-due { margin-left:auto }
+/* 子タスク: 親の下に、少し小さく字下げして出す（四角やチェックも字に合わせて小さくなる） */
+.task.child { margin-left:2em; font-size:.875em; padding:.35em 0 }
+.task.checking .task-who { opacity:.5 }
 .plant-name { flex:1; min-width:0; overflow-wrap:anywhere }
 /* 期限: ふだんは薄い字。今日なら warning、過ぎたら danger の Badge */
 .task-due, .plant-when { flex:none; font-size:var(--fs-s); color:var(--muted); white-space:nowrap; text-align:right }
@@ -176,11 +202,6 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task.today .task-due, .plant.today .plant-when { color:var(--warn-ink); background:rgba(249,163,0,.1); border-color:rgba(249,163,0,.3) }
 .task.overdue .task-due, .plant.late .plant-when { color:var(--over-ink); background:rgba(238,52,59,.1); border-color:rgba(238,52,59,.3) }
 .task:focus-visible, .plant:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
-/* お世話（こども・ねこ・植物）: 押すとそのタブへ移る行。チェックの四角の代わりに、右に「›」 */
-.task-tag { flex:none; font-weight:500 }
-.task.sum::before { display:none }
-.task.sum .task-tag { flex:1; min-width:0 }
-.task.sum::after { content:"\203A"; color:var(--muted); font-size:1.25em; line-height:1; margin-left:-.25em }
 .task-msg { color:var(--over-ink); font-size:var(--fs-s); padding-bottom:.5em }
 #task-list.scroll, ul.scroll { overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain }
 /* タスクの追加: CardAction の枠だけの丸いアイコンボタン（Button outline・icon） */
@@ -188,6 +209,12 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .p-add[hidden] { display:none }
 .p-add svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
 .p-count + .p-add { margin-left:.75em }
+
+/* 買い物: 1枚の広いカードに買い物リスト。横に広いので、上から下へ詰めて、あふれたら右の段へ続ける */
+.shop { font-size:var(--fs) }
+.p-shop .p-add { margin-left:auto }
+#shop-list { columns:3; column-gap:calc(var(--gap) * 2); column-fill:auto }
+#shop-list > li { break-inside:avoid }
 
 /* 植物・ねこ: 左に「今日あげる」「いまやる」、右に「これから」の2枚のカード */
 .plants { font-size:var(--fs); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gap) }
@@ -296,6 +323,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
   #v-cats .p-due { max-height:34vh }
   .food-chart { height:max(128px, 20vh) }
+  #shop-list { columns:auto } /* 縦長の画面では1段で、あふれたらスクロール */
 }
 
 /* container query 非対応の古いブラウザ向けの近似 */
@@ -323,7 +351,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .tabs button:not([aria-selected="true"]):hover { color:var(--ink) }
   .p-add:hover, .sheet button:not(.primary):hover { background:rgba(255,255,255,.06) }
   .task:not(.checking):hover::before, .plant:not(.checking):hover::before { border-color:var(--muted) }
-  .task.sum:hover .task-tag { text-decoration:underline; text-underline-offset:.2em }
 }
 @media (pointer: coarse) {
   .p-add, .tabs button { position:relative }
@@ -356,6 +383,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
       <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">こども</button>
       <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
       <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
+      <button type="button" role="tab" id="tab-shop" data-view="shop" aria-controls="v-shop" aria-selected="false" tabindex="-1">買い物</button>
     </nav>
     <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
@@ -407,7 +435,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
       <div id="weather"></div>
     </section>
     <section class="panel p-agenda" aria-labelledby="h-agenda">
-      <h2 class="p-title" id="h-agenda">今日の予定<span class="p-count" id="day-count"></span></h2>
+      <h2 class="p-title" id="h-agenda">今日の予定</h2>
       <ul class="p-list" id="day-list"></ul>
     </section>
   </div>
@@ -435,6 +463,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <section class="panel p-food" aria-labelledby="h-food">
       <h2 class="p-title" id="h-food"><span id="food-title">フード</span><span class="p-count" id="food-sum"></span></h2>
       <div class="food-chart" id="food-chart"></div>
+    </section>
+  </div>
+
+  <div class="view shop" id="v-shop" role="tabpanel" aria-labelledby="tab-shop" hidden>
+    <section class="panel p-shop" aria-labelledby="h-shop">
+      <h2 class="p-title" id="h-shop">買い物リスト<button type="button" class="p-add" id="shop-add" aria-label="買い物を追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+      <ul class="p-list" id="shop-list"></ul>
     </section>
   </div>
 
@@ -708,81 +743,111 @@ var TASK_ERR = { tasks_not_found:'タスクのファイルが見つかりませ�
 function ymdDay(s){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null; }
 function md(t){ var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }
 
-// こども（ぴよログ）・ねこ・植物の「いまやる」を、タスクの上の「お世話」にまとめて出す。
-// 1つのタブにつき1行で、件数だけを出す（何をするかは出さない）。押すとそのタブに移る。済みにするのはタブの中で
-// こどもは目安の20分前から（そろそろ・過ぎた）を数える。遅れているものが1つでもあれば赤、なければ黄色
-function extraTasks(v, now){
-  var rows = [];
-  function add(tag, view, n, late, unit){
-    if (n) rows.push({ group:'お世話', tag:tag, cls: late ? 'overdue' : 'today', label: n + unit, view:view });
-  }
-  var kidN = 0, kidLate = false;
-  function kid(o){
-    if (!o) return;
-    var left = o.t + o.interval - now;
-    if (left > 20 * MIN) return;
-    kidN++; if (left < 0) kidLate = true;
-  }
-  if (v){ kid(v.feed); if (v.sleep && !v.sleep.asleep) kid(v.sleep); kid(v.diaper); }
-  add('こども', 'board', kidN, kidLate, '件');
-  [['cats', 'ねこ'], ['plants', '植物']].forEach(function(g){
-    var c = care[g[0]];
-    if (!c.data || c.data.error) return;
-    var n = 0, late = false;
-    (c.data.items || []).forEach(function(p){ var st = careState(p, now); if (st.due){ n++; if (st.late > 0) late = true; } });
-    add(g[1], g[0], n, late, c.unit);
-  });
-  return rows;
-}
-function renderTasks(now, v){
-  var list = $('#task-list'), count = $('#task-count'), keepTop = list.scrollTop;
-  list.textContent = ''; count.textContent = '';
-  var extra = extraTasks(v, now), group = null;
-  if (taskMsg) addLi(list, 'task-msg', taskMsg);
-  extra.forEach(function(r){
-    if (r.group !== group){ group = r.group; addLi(list, 'group', group); }
-    var el = addLi(list, 'task sum ' + r.cls, [['task-tag', r.tag], ['task-due', r.label]]);
-    el.setAttribute('data-key', 'view\t' + r.view);
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', r.tag + 'のいまやること ' + r.label + '（押すと' + r.tag + 'のタブを開きます）');
-  });
+// タスクはダッシュボードの「タスク」（やること）と、「買い物」タブの買い物リストの2つに分けて出す。
+// ファイルの「## 買い物」のタスクが買い物リスト、ほかの見出しのタスクはまとめてやること
+function renderTasks(now){
+  var list = $('#task-list'), slist = $('#shop-list'), keep = [list.scrollTop, slist.scrollTop];
+  list.textContent = ''; slist.textContent = ''; $('#task-count').textContent = '';
+  function both(cls, t){ addLi(list, cls, t); addLi(slist, cls, t); }
+  if (taskMsg) both('task-msg', taskMsg);
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
-  $('#task-add').hidden = !!(why || tasks.error);
+  $('#task-add').hidden = $('#shop-add').hidden = !!(why || tasks.error);
   function done(){
-    fitTasks(list);
-    list.scrollTop = keepTop; // 毎分の描き直しで、スクロールした位置が先頭に戻らないように
-    if (focusKey){ var f = list.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f){ f.focus({ preventScroll:true }); showRow(f); } }
+    [list, slist].forEach(function(l, i){
+      fitTasks(l);
+      l.scrollTop = keep[i]; // 毎分の描き直しで、スクロールした位置が先頭に戻らないように
+      if (focusKey){ var f = l.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f){ f.focus({ preventScroll:true }); showRow(f); } }
+    });
   }
-  if (why){ if (!extra.length) addLi(list, 'msg-line', why); return done(); }
-  if (tasks.error){ addLi(list, 'msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
+  if (why){ both('msg-line', why); return done(); }
+  if (tasks.error){ both('msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
   var items = tasks.items || [];
-  count.textContent = items.length + extra.length ? (items.length + extra.length) + '件' : '';
-  if (!items.length){ if (!extra.length) addLi(list, 'msg-line', 'やることはありません' + (tasks.done ? '（完了 ' + tasks.done + '件）' : '')); return done(); }
-  var today = dayStart(now);
-  // タスクの最初の見出しがないときも、上に お世話 があれば「タスク」と区切る
-  if (extra.length && !items[0].group){ addLi(list, 'group', 'タスク'); group = ''; }
-  items.forEach(function(it){
-    // グループ名はファイルの「##」見出し。最初のグループに名前がなければ出さない
-    if (it.group !== group){ group = it.group; if (group) addLi(list, 'group', group); }
-    var due = ymdDay(it.due), cls = 'task', label = '';
-    if (due != null){
-      var diff = Math.round((due - today) / 86400000);
-      if (diff < 0){ cls += ' overdue'; label = md(due) + ' 期限切れ'; }
-      else if (diff === 0){ cls += ' today'; label = '今日まで'; }
-      else if (diff === 1) label = 'あしたまで';
-      else label = md(due) + '（' + WD[new Date(due).getDay()] + '）';
-    }
-    var key = taskKey(it), p = pend[key];
-    if (p){ cls += doneCls(p, Date.now()); if (/ gone/.test(cls)) return; }
-    var el = addLi(list, cls, [['task-text', it.text], ['task-due', p ? '' : label]]);
-    el.setAttribute('data-key', key);
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', it.text + (p ? '（完了にします。もう一度押すと取り消し）' : '（押すと完了）'));
-  });
+  var today = dayStart(now), byLine = {}, kidsOf = {};
+  items.forEach(function(it){ byLine[it.line] = it; if (it.parent != null) (kidsOf[it.parent] = kidsOf[it.parent] || []).push(it); });
+  // 済みにしかけている印: 自分のほか、子なら親の印、親なら（子が全部押されていれば）いちばん最後に押した子の印
+  function taskPend(it){
+    var p = pend[taskKey(it)];
+    if (p) return p;
+    if (it.parent != null) return byLine[it.parent] ? pend[taskKey(byLine[it.parent])] : null;
+    var ks = kidsOf[it.line], last = null;
+    if (!ks) return null;
+    for (var i = 0; i < ks.length; i++){ var kp = pend[taskKey(ks[i])]; if (!kp) return null; if (!last || kp.at > last.at) last = kp; }
+    return last;
+  }
+  function topOf(it){ return it.parent != null ? byLine[it.parent] || it : it; }
+  function isShop(it){ return topOf(it).group === '買い物'; }
+  function secOf(it){ return topOf(it).who || ''; }
+  // やることは、担当なし（ふたり）→ 夫 → 妻 の順に分ける。子は親の欄。買い物は担当で分けない。どちらもファイルの順のまま
+  var todo = [], shop = [];
+  WHO_ORDER.forEach(function(w){ items.forEach(function(it){ if (!isShop(it) && secOf(it) === w) todo.push(it); }); });
+  items.forEach(function(it){ if (isShop(it)) shop.push(it); });
+  if (!todo.length) addLi(list, 'msg-line', 'やることはありません');
+  if (!shop.length) addLi(slist, 'msg-line', '買うものはありません');
+  draw(list, todo, true); draw(slist, shop, false);
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
   done();
+
+  // bySec: 担当ごとの欄に分けて、それぞれの頭にピクトグラムの見出しを付ける
+  function draw(list, order, bySec){
+    var sec = null;
+    order.forEach(function(it){
+      if (bySec && secOf(it) !== sec){ sec = secOf(it); whoHead(list, sec); }
+      var due = ymdDay(it.due), cls = 'task' + (it.parent != null ? ' child' : ''), label = '', dueSay = '';
+      if (due != null){
+        var diff = Math.round((due - today) / 86400000);
+        // 札は短く（期限切れ・今日は札の色でわかる）。読み上げには長い言い方を使う
+        if (diff < 0){ cls += ' overdue'; label = md(due); dueSay = md(due) + ' 期限切れ'; }
+        else if (diff === 0){ cls += ' today'; label = '今日'; dueSay = '今日まで'; }
+        else if (diff === 1){ label = 'あした'; dueSay = 'あしたまで'; }
+        else { label = md(due); dueSay = md(due) + '（' + WD[new Date(due).getDay()] + '）まで'; }
+      }
+      var key = taskKey(it), p = taskPend(it), kids = kidsOf[it.line], par = it.parent != null ? byLine[it.parent] : null;
+      if (p){ cls += doneCls(p, Date.now()); if (/ gone/.test(cls)) return; }
+      var el = addLi(list, cls, [['task-text', it.text], ['task-due', p ? '' : label]]);
+      // 欄の担当と違う人の子（担当なしの欄なら担当のある子）には、名前の右にピクトグラム（買い物には出さない）
+      if (bySec && it.who && it.who !== sec) el.insertBefore(whoIcon(it.who, 'task-who'), el.firstChild.nextSibling);
+      el.setAttribute('data-key', key);
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', (par ? par.text + 'の中の ' : '') + it.text + (it.who ? '（担当 ' + (WHO_NAME[it.who] || it.who) + '）' : '') + (dueSay && !p ? '（' + dueSay + '）' : '') +
+        (p ? '（完了にします。もう一度押すと取り消し）' : kids ? '（押すと、中のタスクもまとめて完了）' : '（押すと完了）'));
+    });
+  }
+}
+
+/* ---------- 担当（夫・妻）のピクトグラム ---------- */
+// 線だけで、色は付けず字の色のまま。肩の形（角ばる／すそが広がる）で見分ける
+var WHO_ORDER = ['', '夫', '妻'];
+var WHO_SVG = {
+  '夫': '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20v-1a4.5 4.5 0 0 1 4.5-4.5h4a4.5 4.5 0 0 1 4.5 4.5v1"/>',
+  '妻': '<circle cx="12" cy="8" r="3.2"/><path d="M5 20l2.4-3.9a3.5 3.5 0 0 1 3-1.6h3.2a3.5 3.5 0 0 1 3 1.6L19 20"/>'
+};
+function whoIcon(who, cls){
+  var s = document.createElement('span'); s.className = cls; s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<span class="who-sq"><svg viewBox="0 0 24 24">' + WHO_SVG[who] + '</svg></span>';
+  return s;
+}
+// 見出しはピクトグラムだけ（読み上げでは「パパの担当」など）
+// 担当なしは、ふたり並んだ形（どちらがやってもいい）
+var PAIR_SVG = '<circle cx="7" cy="9" r="2.6"/><path d="M2.5 20v-1a3.5 3.5 0 0 1 3.5-3.5h2a3.5 3.5 0 0 1 3.5 3.5v1"/>' +
+  '<circle cx="17" cy="9" r="2.6"/><path d="M12.5 20l2-3.2a2.8 2.8 0 0 1 2.4-1.3h.2a2.8 2.8 0 0 1 2.4 1.3l2 3.2"/>';
+// 見出しのアイコンの viewBox。左端を「線の見えている左端（線の太さの半分も含む）」にして、
+// どのアイコンも線の左端がチェックの四角の左端にぴったりそろうようにする
+var HEAD_BOX = { '夫':'4.7 0 24 24', '妻':'4.2 0 24 24', '':'1.7 0 24 24' };
+function whoHead(list, who){
+  if (who) iconHead(list, 'who-head', WHO_SVG[who], WHO_NAME[who] + 'の担当', HEAD_BOX[who]);
+  else iconHead(list, 'who-head', PAIR_SVG, 'ふたりのどちらか', HEAD_BOX['']);
+}
+// アイコンだけの見出し（読み上げでは say を読む）
+// box は viewBox、sw は線の太さ
+// 読み上げでの呼び名。tasks.md には「夫」「妻」と書き、読み上げでは「パパ」「ママ」と言う
+var WHO_NAME = { '夫':'パパ', '妻':'ママ' };
+function iconHead(list, cls, svg, say, box, sw){
+  var el = document.createElement('li'); el.className = 'who-head' + (cls === 'who-head' ? '' : ' ' + cls);
+  el.setAttribute('role', 'heading'); el.setAttribute('aria-level', '3'); el.setAttribute('aria-label', say);
+  el.innerHTML = '<span class="who-sq" aria-hidden="true"><svg viewBox="' + (box || '0 0 24 24') + '"' + (sw ? ' style="stroke-width:' + sw + '"' : '') + '>' + svg + '</svg></span>'
+    ;
+  list.appendChild(el);
 }
 
 /* ---------- 済みにしたときの演出 ---------- */
@@ -810,9 +875,16 @@ function toggleTask(key){
   var p = pend[key];
   if (p && p.state === 'send') return;
   if (p){ clearTimeout(p.timer); delete pend[key]; render(); return; } // 4秒以内なら取り消し
-  var it = ((tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0];
+  var all = (tasks && tasks.items) || [];
+  function find(f){ return all.filter(f)[0]; }
+  var it = find(function(x){ return taskKey(x) === key; });
   if (!it) return;
-  pend[key] = { state:'wait', at:Date.now(), line:it.line, text:it.text, timer:setTimeout(function(){ commitTask(key); }, 4000) };
+  var par = it.parent != null ? find(function(x){ return x.line === it.parent && x.sub; }) : null;
+  // 親ごと済みにしかけている子を押したら、親のほうを取り消す
+  if (par && pend[taskKey(par)]) return toggleTask(taskKey(par));
+  // 親を押したら、待っている子の印は親にまとめる（親のコミットで子も済みになる）
+  if (it.sub) all.forEach(function(x){ var k = taskKey(x), q = pend[k]; if (x.parent === it.line && q && q.state === 'wait'){ clearTimeout(q.timer); delete pend[k]; } });
+  pend[key] = { state:'wait', at:Date.now(), line:it.line, text:it.text, under:par ? par.text : '', timer:setTimeout(function(){ commitTask(key); }, 4000) };
   render(); setTimeout(render, POP_MS);
 }
 function commitTask(key){
@@ -821,11 +893,18 @@ function commitTask(key){
   p.state = 'send'; p.sentAt = Date.now(); render();
   function finish(msg){ afterLeave(p, function(){ delete pend[key]; if (msg) showTaskMsg(msg); render(); }); }
   if (isDemo){
-    tasks.items = tasks.items.filter(function(x){ return taskKey(x) !== key; }); tasks.done = (tasks.done || 0) + 1;
+    // サーバーと同じく、親なら子も、最後の子なら親も消す
+    var me = tasks.items.filter(function(x){ return taskKey(x) === key; })[0], gone = {};
+    if (me){
+      gone[me.line] = 1;
+      tasks.items.forEach(function(x){ if (x.parent === me.line) gone[x.line] = 1; });
+      if (me.parent != null && !tasks.items.some(function(x){ return x.parent === me.parent && x !== me; })) gone[me.parent] = 1;
+    }
+    tasks.items = tasks.items.filter(function(x){ if (gone[x.line]){ tasks.done = (tasks.done || 0) + 1; return false; } return true; });
     return finish('');
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:p.line, text:p.text }) })
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:p.line, text:p.text, under:p.under }) })
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
@@ -835,20 +914,20 @@ function commitTask(key){
     })
     .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
 }
-function pressTask(key){
-  if (!key) return;
-  var m = /^view\t(\w+)$/.exec(key);
-  if (m){ focusKey = ''; setView(m[1], true); var t = $('#tab-' + m[1]); if (t) t.focus(); } else toggleTask(key);
-}
-$('#task-list').addEventListener('click', function(e){
-  var li = e.target.closest && e.target.closest('.task');
-  if (li) pressTask(li.getAttribute('data-key'));
+function pressTask(key){ if (key) toggleTask(key); }
+['#task-list', '#shop-list'].forEach(function(sel){
+  var box = $(sel);
+  box.addEventListener('click', function(e){
+    var li = e.target.closest && e.target.closest('.task');
+    if (li) pressTask(li.getAttribute('data-key'));
+  });
+  box.addEventListener('keydown', function(e){
+    var li = e.target.closest && e.target.closest('.task');
+    if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); pressTask(li.getAttribute('data-key')); }
+  });
+  box.addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; if (li) showRow(li); });
+  box.addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list, #shop-list')) focusKey = ''; }, 0); });
 });
-$('#task-list').addEventListener('keydown', function(e){
-  var li = e.target.closest && e.target.closest('.task');
-  if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); pressTask(li.getAttribute('data-key')); }
-});
-$('#task-list').addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; if (li) showRow(li); });
 // スクロールできるときに、フォーカスした行が欄の中に見えるようにする
 function showRow(li){
   var list = li.parentNode;
@@ -857,7 +936,6 @@ function showRow(li){
   if (top < list.scrollTop) list.scrollTop = top - pad;
   else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight + pad;
 }
-$('#task-list').addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list')) focusKey = ''; }, 0); });
 
 /* ---------- タスクを追加する ---------- */
 // 見出しは tasks.md の決まりで5つに固定（family-tasks の README）
@@ -866,14 +944,18 @@ GROUPS.forEach(function(g){ var o = document.createElement('option'); o.value = 
 var ADD_ERR = { empty_text:'やることを入れてください', text_too_long:'40字までにしてください', bad_due:'期限の日付が正しくありません',
   bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります',
   group_not_found:'tasks.md にそのグループの見出しがありません' };
-function openAdd(){
+// 買い物タブの「＋」から開いたときは、グループを「買い物」にする（前に選んだグループとしては覚えない）
+var addFrom = null;
+function openAdd(e){
+  addFrom = e && e.currentTarget && e.currentTarget.id === 'shop-add' ? $('#shop-add') : $('#task-add');
   $('#add-text').value = ''; $('#add-due').value = ''; $('#add-msg').textContent = '';
-  var g = lsGet(GKEY); $('#add-group').value = GROUPS.indexOf(g) >= 0 ? g : 'その他';
+  var g = addFrom.id === 'shop-add' ? '買い物' : lsGet(GKEY); $('#add-group').value = GROUPS.indexOf(g) >= 0 ? g : 'その他';
   $('#add-box').hidden = false; gear.classList.remove('show');
   setTimeout(function(){ $('#add-text').focus(); }, 50);
 }
-function closeAdd(){ if (adding) return; $('#add-box').hidden = true; var b = $('#task-add'); if (!b.hidden) b.focus(); }
+function closeAdd(){ if (adding) return; $('#add-box').hidden = true; var b = addFrom || $('#task-add'); if (!b.hidden) b.focus(); }
 $('#task-add').addEventListener('click', openAdd);
+$('#shop-add').addEventListener('click', openAdd);
 $('#add-cancel').addEventListener('click', closeAdd);
 $('#add-form').addEventListener('submit', function(e){
   e.preventDefault();
@@ -881,7 +963,7 @@ $('#add-form').addEventListener('submit', function(e){
   var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), group = $('#add-group').value, due = $('#add-due').value;
   var msg = $('#add-msg');
   if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
-  lsSet(GKEY, group);
+  if (!addFrom || addFrom.id !== 'shop-add') lsSet(GKEY, group);
   function done(err){
     adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = '追加';
     if (err){ msg.textContent = err; render(); return; }
@@ -892,7 +974,8 @@ $('#add-form').addEventListener('submit', function(e){
     var items = tasks.items, at = items.length;
     for (var i = 0; i < items.length; i++) if (items[i].group === group) at = i + 1;
     if (items.some(function(x){ return x.text === text; })) return done(ADD_ERR.duplicate);
-    items.splice(at, 0, { text:text, due:due || null, group:group, line:1000 + items.length });
+    var w = / (夫|妻)$/.exec(text);
+    items.splice(at, 0, { text:w ? text.slice(0, w.index) : text, who:w ? w[1] : null, due:due || null, group:group, line:1000 + items.length, sub:[] });
     return done('');
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
@@ -1126,14 +1209,13 @@ Object.keys(care).forEach(function(k){
 });
 
 function renderDay(now){
-  var list = $('#day-list'), count = $('#day-count');
-  keepTop(list); list.textContent = ''; count.textContent = '';
+  var list = $('#day-list');
+  keepTop(list); list.textContent = '';
   var why = unavailable(cal, 'CALENDAR_ICS_URL');
   if (why){ addLi(list, 'msg-line', why); return; }
   if (cal.error){ addLi(list, 'msg-line', '予定を読み込めません'); return; }
   var tomorrow = dayStart(dayStart(now) + 36 * HOUR);
   var evs = (cal.events || []).filter(function(e){ return Math.max(e.end, e.start + 1) > now && e.start < tomorrow; });
-  count.textContent = evs.length ? evs.length + '件' : '';
   if (!evs.length){ addLi(list, 'msg-line', 'これからの予定はありません'); return; }
   evs.forEach(function(e){
     var started = !e.allDay && e.start <= now;
@@ -1210,7 +1292,7 @@ $('#weather').addEventListener('wheel', function(e){
 }, { passive:false });
 
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
-var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants'];
+var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants', 'shop'];
 function setView(v, save){
   view = VIEWS.indexOf(v) >= 0 ? v : 'board';
   VIEWS.forEach(function(name){
@@ -1267,7 +1349,7 @@ function setClock(t){
 Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
   b.addEventListener('click', function(){ setView(b.getAttribute('data-view'), true); });
 });
-// URL の #board / #dash / #plants / #cats で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
+// URL の #board / #dash / #plants / #cats / #shop で、開いたときのタブを決められる（なければ端末ごとに前回のタブ）
 function viewFromHash(){ var h = location.hash.slice(1); return VIEWS.indexOf(h) >= 0 ? h : ''; }
 window.addEventListener('hashchange', function(){ var h = viewFromHash(); if (h) setView(h, true); });
 
@@ -1317,6 +1399,41 @@ function render(){
   // ダッシュボード（隠れているあいだは、欄に入るかどうかを測るのだけ飛ばす）
   renderTasks(now, v); renderDay(now); renderWeather(now);
   renderPlants(now);
+  renderTabBadges(now, v);
+}
+
+// 「いまやる」の知らせ: こども・ねこ・植物のタブの名前の右に、いまやることの件数を小さな札で出す（タスクには入れない）。
+// こどもはミルク・ねんね・おむつのうち、目安の20分前を過ぎたものを数える。遅れているものが1つでもあれば赤、なければ黄
+var tabBadgeText = '';
+function renderTabBadges(now, v){
+  var got = {};
+  var kidN = 0, kidLate = false;
+  function kid(o){
+    if (!o) return;
+    var left = o.t + o.interval - now;
+    if (left > 20 * MIN) return;
+    kidN++; if (left < 0) kidLate = true;
+  }
+  if (v){ kid(v.feed); if (v.sleep && !v.sleep.asleep) kid(v.sleep); kid(v.diaper); }
+  got.board = { n:kidN, late:kidLate, unit:'件' };
+  ['cats', 'plants'].forEach(function(k){
+    var c = care[k], n = 0, late = false;
+    if (c.data && !c.data.error) (c.data.items || []).forEach(function(p){ var st = careState(p, now); if (st.due){ n++; if (st.late > 0) late = true; } });
+    got[k] = { n:n, late:late, unit:c.unit };
+  });
+  var sig = JSON.stringify(got);
+  if (sig === tabBadgeText) return; // 変わったときだけ書き直す（タブの幅が変わるので、白い丸も置き直す）
+  tabBadgeText = sig;
+  Object.keys(got).forEach(function(k){
+    var tab = $('#tab-' + k), g = got[k], b = tab.querySelector('.tab-badge'), name = tab.getAttribute('data-name') || tab.textContent;
+    tab.setAttribute('data-name', name);
+    if (!g.n){ if (b) tab.removeChild(b); tab.removeAttribute('aria-label'); return; }
+    if (!b){ b = document.createElement('span'); b.setAttribute('aria-hidden', 'true'); tab.appendChild(b); }
+    b.className = 'tab-badge' + (g.late ? ' late' : '');
+    b.textContent = g.n;
+    tab.setAttribute('aria-label', name + '（いまやること ' + g.n + g.unit + (g.late ? '、遅れあり' : '') + '）');
+  });
+  placeTabInd(false);
 }
 
 // お風呂: 今日（0時から）入ったら「今日は済み 18:30」、まだなら「今日はまだ」と前回。フィードは24時間分なので、それより前はわからない
@@ -1414,22 +1531,32 @@ function demoTasks(){
   // 見出しは tasks.md と同じ順（手続き → 育児 → 買い物 → 家 → その他）に並べる
   var ORDER = ['手続き', '育児', '買い物', '家', 'その他'];
   function byGroup(list){ return list.map(function(it, i){ return { it:it, i:i }; }).sort(function(a, b){ return ORDER.indexOf(a.it.group) - ORDER.indexOf(b.it.group) || a.i - b.i; }).map(function(x){ return x.it; }); }
-  return { done:3, items:byGroup([
+  // 子（kids）は親のすぐ後ろに並べ、/api/data と同じ形（親に sub、子に parent、どちらにも line）にする
+  function flat(list){
+    var out = [];
+    list.forEach(function(it){
+      var kids = it.kids || []; delete it.kids;
+      it.line = out.length; it.sub = []; it.who = it.who || null; out.push(it);
+      kids.forEach(function(k){ k.line = out.length; k.parent = it.line; k.group = it.group; k.due = null; k.who = k.who || null; it.sub.push(k.line); out.push(k); });
+    });
+    return out;
+  }
+  return { done:3, items:flat(byGroup([
     { text:'乳児医療証を受け取る', due:ymd(-1), group:'手続き' },
-    { text:'出生届を出す', due:ymd(0), group:'手続き' },
-    { text:'児童手当の申請', due:ymd(1), group:'手続き' },
-    { text:'1か月健診の予約', due:ymd(5), group:'手続き' },
+    { text:'出生届を出す', due:ymd(0), group:'手続き', who:'夫' },
+    { text:'児童手当の申請', due:ymd(1), group:'手続き', kids:[{ text:'マイナンバーカードを用意' }, { text:'口座の控えを用意', who:'妻' }] },
+    { text:'1か月健診の予約', due:ymd(5), group:'手続き', who:'妻' },
     { text:'おむつ（新生児用）', due:null, group:'買い物' },
-    { text:'ミルク缶', due:null, group:'買い物' },
+    { text:'ミルク缶', due:null, group:'買い物', who:'夫' },
     { text:'おしりふき', due:null, group:'買い物' },
-    { text:'内祝いのリストを作る', due:null, group:'家' },
+    { text:'内祝いのリストを作る', due:null, group:'家', who:'妻', kids:[{ text:'住所を集める' }, { text:'品物を選ぶ', who:'夫' }] },
     { text:'ベビーバスを片づける', due:null, group:'家' }
   ].concat(/[?&]many\b/.test(location.search) ? [ // ?demo&many: タスクが多いときの見え方を確かめる
     { text:'保育園の見学を申し込む', due:ymd(3), group:'育児' }, { text:'2か月の予防接種を予約', due:ymd(10), group:'育児' },
     { text:'ベビーカーを選ぶ', due:null, group:'育児' }, { text:'抱っこひもの調整', due:null, group:'育児' },
     { text:'綿棒', due:null, group:'買い物' }, { text:'ガーゼ', due:null, group:'買い物' }, { text:'哺乳びんの乳首（Mサイズ）', due:null, group:'買い物' },
     { text:'網戸の修理を頼む', due:ymd(7), group:'家' }, { text:'冬服を出す', due:null, group:'家' }, { text:'粗大ごみの申し込み', due:ymd(4), group:'その他' }
-  ] : [])) };
+  ] : []))) };
 }
 function demoPlants(){
   var t = dayStart(Date.now());
@@ -1504,10 +1631,11 @@ document.addEventListener('keydown', function(e){
     revealGear(false);
     return;
   }
-  // ダッシュボードでは上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋」
-  if (view === 'dash' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var rows = Array.prototype.slice.call(document.querySelectorAll('#task-list .task:not(.ro)'));
-    if (!$('#task-add').hidden) rows.unshift($('#task-add'));
+  // ダッシュボードと買い物では上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋」
+  if ((view === 'dash' || view === 'shop') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    var pre = view === 'dash' ? 'task' : 'shop';
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#' + pre + '-list .task:not(.ro)'));
+    if (!$('#' + pre + '-add').hidden) rows.unshift($('#' + pre + '-add'));
     if (rows.length){
       e.preventDefault();
       var at = rows.indexOf(document.activeElement);
@@ -1528,7 +1656,7 @@ document.addEventListener('keydown', function(e){
     }
   }
   var a = document.activeElement;
-  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add')));
+  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add' || a.id === 'shop-add')));
 });
 // 大きさが変わったら、一覧が欄に入るかどうかを測り直す
 var resizeTimer = null;

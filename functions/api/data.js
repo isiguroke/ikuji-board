@@ -148,7 +148,12 @@ async function getCalendar(env, tz) {
 //   ## 買い物
 //   - [ ] おむつ（新生児用） 📅 2026-12-15
 //   - [x] ミルク缶
+//   - [ ] 内祝いを送る 妻
+//     - [ ] 住所を集める
+//     - [x] 品物を選ぶ
 // 「- [ ]」「- [x]」の行だけを読む。行の中の YYYY-MM-DD は期限とみなす。「##」などの見出しはグループ名にする。
+// 半角スペース2つ以上で字下げした行は、直前の字下げなしのタスクの子（1段まで。もっと深くても同じ親の子にする）。
+// 名前の末尾の「 夫」「 妻」（半角スペース＋1字）は担当として名前から分ける。
 // タスクのファイルの場所と、GitHub に送るヘッダー。未設定なら null、形が違えば { error }
 export function tasksConfig(env) { return githubFileConfig(env, env.TASKS_GITHUB_PATH || 'tasks.md'); }
 // 植物の水やりのファイル。タスクと同じリポジトリ・ブランチ・トークンを使う
@@ -281,28 +286,56 @@ export function nowIn(tz) {
 }
 export function todayIn(tz) { return nowIn(tz).date; }
 
+// 返す1件: { text, due, group, line, who: '夫' | '妻' | null }。
+// 親には sub（子の行番号。済みの子も含む）、子には parent（親の行番号）がつく。子は親のすぐ後ろに並ぶ。
+// 済みの親の子は、まだでも出さない。done は「- [x]」の行の数（子も数える）
 export function parseTasks(text) {
   const items = [];
   let group = '', done = 0, inCode = false;
+  let top = null; // いまの字下げなしのタスク: { item（まだなら）, done }
   const lines = splitLines(text);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
+    if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; top = null; continue; }
     if (inCode) continue;
     const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-    if (h) { group = plain(h[1]); continue; }
-    const m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
-    if (!m) continue;
-    if (m[1] !== ' ') { done++; continue; }
-    let body = m[2];
-    let due = null;
-    const d = /(?:📅|期限[:：]?|due[:：]?)?\s*(\d{4})-(\d{2})-(\d{2})/i.exec(body);
-    if (d) { due = d[1] + '-' + d[2] + '-' + d[3]; body = body.slice(0, d.index) + body.slice(d.index + d[0].length); }
-    const t = plain(body);
+    if (h) { group = plain(h[1]); top = null; continue; }
+    const m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
+    const child = !!m && top && TASK_INDENT.test(m[1]);
+    if (!m) {
+      if (line.trim() && !TASK_INDENT.test(line)) top = null; // 字下げなしの地の文で、親の続きは終わり
+      continue;
+    }
+    const isDone = m[2] !== ' ';
+    if (isDone) done++;
+    if (child) {
+      if (top.item) top.item.sub.push(i);
+      if (isDone || !top.item) continue;
+    } else {
+      top = { item: null };
+      if (isDone) continue;
+    }
+    const p = taskParts(m[3]);
+    if (!p.text || items.length >= MAX_TASKS) continue;
     // line はファイルの何行目か（0から）。ボードから完了にするとき、どの行かを確かめるのに使う
-    if (t && items.length < MAX_TASKS) items.push({ text: t, due, group, line: i });
+    const it = { text: p.text, due: p.due, group, line: i, who: p.who };
+    if (child) it.parent = top.item.line;
+    else { it.sub = []; top.item = it; }
+    items.push(it);
   }
   return { items, done };
+}
+// 子の行の字下げ（半角スペース2つ以上か、タブ）
+const TASK_INDENT = /^(?: {2,}|\t)/;
+// 「- [ ] 」のあと → 名前・期限・担当
+export function taskParts(body) {
+  let due = null;
+  const d = /(?:📅|期限[:：]?|due[:：]?)?\s*(\d{4})-(\d{2})-(\d{2})/i.exec(body);
+  if (d) { due = d[1] + '-' + d[2] + '-' + d[3]; body = body.slice(0, d.index) + ' ' + body.slice(d.index + d[0].length); }
+  let who = null;
+  const w = / (夫|妻)[ \t]*$/.exec(body);
+  if (w) { who = w[1]; body = body.slice(0, w.index); }
+  return { text: plain(body), due, who };
 }
 
 export function splitLines(text) { return text.split(/\r\n|\n|\r/); }
