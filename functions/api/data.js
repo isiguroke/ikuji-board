@@ -113,11 +113,18 @@ async function getPiyolog(env) {
 }
 
 /* ---------- カレンダー ---------- */
+// Cloudflare は実行単位（isolate）をいくつも並べて動かすので、メモリの memo だけだと
+// 「変更のあとに読んだ単位」と「変更の前に読んだ単位」が交互に答え、表示が新旧で行き来する。
+// そこで、読んだ iCal を Cache API（同じデータセンターの実行単位で共有）に置き、どの単位も同じ中身を使う。
+// また Google の非公開アドレスは、しばらく古い中身を返すことがあるので、受け取った中身の
+// LAST-MODIFIED の最大が、置いてある中身より古ければ、古い返事とみなして置いてある方を使い続ける
+// （置いてから STALE_GUARD を過ぎたら、予定を消したときのために新しい方を受け入れる）。
+const STALE_GUARD = 30 * 60 * 1000;
+const CAL_KEEP = 24 * 60 * 60; // Cache API に置いておく長さ（秒）。新しさは at で自分で見る
+
 async function getCalendar(env, tz) {
   const urls = (env.CALENDAR_ICS_URL || '').split(/[\s,]+/).filter(Boolean);
   if (!urls.length) return null; // 未設定なら画面に予定の欄を出さない
-  const hit = memo.calendar;
-  if (hit && Date.now() - hit.at < CALENDAR_TTL) return hit.value;
   const now = Date.now();
   // 今日の0時から、あしたの0時まで
   const today = startOfDay(now, tz);
@@ -126,21 +133,80 @@ async function getCalendar(env, tz) {
   await Promise.all(urls.map(async (u) => {
     try {
       if (!/^https:\/\//.test(u)) throw new Error('bad url');
-      const res = await fetch(u, { headers: { accept: 'text/calendar' } });
-      if (!res.ok) throw new Error('http ' + res.status);
-      const text = await res.text();
-      if (text.indexOf('BEGIN:VCALENDAR') < 0) throw new Error('not ics');
+      const text = await icsText(u, now);
       events = events.concat(eventsBetween(text, from, to, tz));
     } catch (e) {
       failed++;
     }
   }));
   events.sort((a, b) => a.start - b.start || (b.allDay ? 1 : 0) - (a.allDay ? 1 : 0));
-  const value = failed === urls.length
+  return failed === urls.length
     ? { error: { code: 'fetch_failed' } }
     : { from, to, events: events.slice(0, MAX_EVENTS), partial: failed > 0 };
-  memo.calendar = { at: Date.now(), value };
-  return value;
+}
+
+// 1つのアドレスの iCal の中身。置いてある中身が CALENDAR_TTL より新しければそれを使い、古ければ読み直す
+async function icsText(url, now) {
+  const store = await calStore(url);
+  const kept = await store.get();
+  if (kept && now - kept.checked < CALENDAR_TTL) return kept.text;
+  let text;
+  try {
+    const res = await fetch(url, { headers: { accept: 'text/calendar' } });
+    if (!res.ok) throw new Error('http ' + res.status);
+    text = await res.text();
+    if (text.indexOf('BEGIN:VCALENDAR') < 0) throw new Error('not ics');
+  } catch (e) {
+    if (kept) return kept.text; // 読めなかったときは、前に読めた中身で出す
+    throw e;
+  }
+  const stamp = icsStamp(text);
+  if (kept && stamp < kept.stamp && now - kept.stored < STALE_GUARD) {
+    // 置いてある中身より古い返事。置いてある方を使い続け、CALENDAR_TTL たったらまた読む
+    await store.put({ text: kept.text, stamp: kept.stamp, stored: kept.stored, checked: now });
+    return kept.text;
+  }
+  await store.put({ text, stamp, stored: now, checked: now });
+  return text;
+}
+
+// 中身の新しさの目安: VEVENT の LAST-MODIFIED のうち、いちばん新しいもの（UTC の YYYYMMDDTHHMMSSZ。文字の順で比べられる）
+export function icsStamp(text) {
+  let max = '';
+  const re = /^LAST-MODIFIED(?:;[^:\r\n]*)?:(\d{8}T\d{6}Z?)\s*$/gm;
+  let m;
+  while ((m = re.exec(text))) if (m[1] > max) max = m[1];
+  return max;
+}
+
+// 置き場所。Cache API があればそれを、なければ（手元のテストなど）メモリを使う。
+// キーにはアドレスそのものではなく、そのハッシュを使う（非公開アドレスをキャッシュのキーに出さない）
+async function calStore(url) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
+  const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  const cache = typeof caches !== 'undefined' && caches.default;
+  if (!cache) {
+    memo.calendar = memo.calendar || {};
+    return { get: async () => memo.calendar[id] || null, put: async (v) => { memo.calendar[id] = v; } };
+  }
+  const key = new Request('https://ikuji-board.cache/calendar/' + id);
+  return {
+    async get() {
+      try {
+        const res = await cache.match(key);
+        if (!res) return null;
+        const v = await res.json();
+        return v && typeof v.text === 'string' ? v : null;
+      } catch (e) { return null; }
+    },
+    async put(v) {
+      try {
+        await cache.put(key, new Response(JSON.stringify(v), {
+          headers: { 'content-type': 'application/json', 'cache-control': 'max-age=' + CAL_KEEP },
+        }));
+      } catch (e) { /* 置けなくても表示はできる */ }
+    },
+  };
 }
 
 /* ---------- タスク（GitHub のリポジトリにある Markdown のチェックリスト） ---------- */
