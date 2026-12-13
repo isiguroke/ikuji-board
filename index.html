@@ -159,7 +159,6 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .p-count { margin-left:auto; font-size:var(--fs-s); font-weight:400; color:var(--muted) }
 .p-list { list-style:none; margin:0 -.5em; padding:0 .5em; flex:1; min-height:0; overflow:hidden } /* 左右のゆとりは、フォーカスの枠が欠けないように */
 .msg-line { color:var(--muted); font-size:var(--fs-s) }
-.more { color:var(--muted); font-size:var(--fs-s); padding-top:.5em }
 
 /* タスク: 見出しはグループ名。各行は Checkbox ＋ 名前 ＋ 期限（Badge） */
 .group { display:flex; align-items:center; gap:.75em; font-size:var(--fs-s); font-weight:600; line-height:1.5; color:var(--ink-2); margin-top:1.5em; padding-bottom:.375em }
@@ -183,7 +182,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task.sum .task-tag { flex:1; min-width:0 }
 .task.sum::after { content:"\203A"; color:var(--muted); font-size:1.25em; line-height:1; margin-left:-.25em }
 .task-msg { color:var(--over-ink); font-size:var(--fs-s); padding-bottom:.5em }
-#task-list.scroll { overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain }
+#task-list.scroll, ul.scroll { overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain }
 /* タスクの追加: CardAction の枠だけの丸いアイコンボタン（Button outline・icon） */
 .p-add { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
 .p-add[hidden] { display:none }
@@ -283,8 +282,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .cards { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(3, minmax(0,1fr)); row-gap:var(--gap) }
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:stretch } /* タブの帯を、下のカードと同じ左右の端までのばす */
   .tabs button { flex:1; display:flex; justify-content:center }
-  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-template-areas:"weather" "agenda" "tasks" }
-  .p-agenda { max-height:30vh }
+  /* スマホなど: 今日の予定 → タスク → 天気 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "weather";
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
+  .dash::-webkit-scrollbar { display:none }
+  .dash .panel { overflow:visible }
+  .p-agenda { max-height:30vh; overflow:hidden }
   :root { --inset:calc(var(--fs) * 1.25) } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
   .panel { padding:1.25em var(--inset) }
   .bath { padding:.875em var(--inset) }
@@ -654,19 +657,14 @@ function addLi(list, cls, parts){
   else parts.forEach(function(p){ if (!p[1]) return; var s = document.createElement('span'); s.className = p[0]; s.textContent = p[1]; el.appendChild(s); });
   list.appendChild(el); return el;
 }
-// 入りきらない分を後ろから消して「ほか○件」にする（cls の付いた行だけを数える）
-function fitList(list, cls){
-  if (!list.offsetParent || list.scrollHeight <= list.clientHeight + 1) return;
-  var more = addLi(list, 'more', 'ほか0件'), n = 0;
-  while (list.scrollHeight > list.clientHeight + 1 && more.previousElementSibling){
-    var el = more.previousElementSibling;
-    if (el.classList.contains(cls)) n++;
-    list.removeChild(el);
-    // 中身のなくなったグループ名も消す
-    while (more.previousElementSibling && more.previousElementSibling.classList.contains('group')) list.removeChild(more.previousElementSibling);
-    more.textContent = 'ほか' + n + '件';
-  }
+// 一覧は省略せず全部出す。欄に入りきらなければ、その欄だけ縦にスクロールできるようにする（「ほか○件」にはしない）
+// 毎分の描き直しで、スクロールした位置が先頭に戻らないように、描き直す前の位置を覚えておいて戻す
+function fitList(list){
+  list.classList.remove('scroll');
+  if (!list.offsetParent) return;
+  if (list.scrollHeight > list.clientHeight + 1){ list.classList.add('scroll'); list.scrollTop = +(list.getAttribute('data-top') || 0); }
 }
+function keepTop(list){ if (list) list.setAttribute('data-top', list.scrollTop || 0); }
 // タスクの欄: 全部出したまま、1列で収める。入りきらなければ、ダッシュボード全体（タスク・天気・予定）の字を
 // 同じ割合で1段ずつ小さくする（いちばん小さくて 0.72 倍）。タスクの欄だけ小さくすると、ほかの欄と字の大きさの
 // つり合いが崩れるので、ダッシュボードの中の字の大きさの比はいつも同じにする。行の上下のすき間も字に合わせて縮むだけ。
@@ -953,6 +951,7 @@ function careState(p, now, ago){
 }
 function renderCare(c, now){
   var dueList = $('#' + c.id + '-due'), laterList = $('#' + c.id + '-later');
+  keepTop(dueList); keepTop(laterList);
   dueList.textContent = ''; laterList.textContent = '';
   $('#' + c.id + '-due-count').textContent = ''; $('#' + c.id + '-later-count').textContent = '';
   var why = unavailable(c.data, 'TASKS_GITHUB_REPO');
@@ -992,7 +991,7 @@ function renderCare(c, now){
   draw(dueList, due);
   draw(laterList, later);
   if (!later.length) addLi(laterList, 'msg-line', 'ありません');
-  fitList(dueList, 'plant'); fitList(laterList, 'plant');
+  fitList(dueList); fitList(laterList);
   if (c.focus){ var f = $('#' + c.view).querySelector('[data-key="' + cssEsc(c.focus) + '"]'); if (f) f.focus(); }
 }
 function renderPlants(now){ renderCare(care.plants, now); renderCare(care.cats, now); renderFood(now); }
@@ -1128,7 +1127,7 @@ Object.keys(care).forEach(function(k){
 
 function renderDay(now){
   var list = $('#day-list'), count = $('#day-count');
-  list.textContent = ''; count.textContent = '';
+  keepTop(list); list.textContent = ''; count.textContent = '';
   var why = unavailable(cal, 'CALENDAR_ICS_URL');
   if (why){ addLi(list, 'msg-line', why); return; }
   if (cal.error){ addLi(list, 'msg-line', '予定を読み込めません'); return; }
@@ -1140,7 +1139,7 @@ function renderDay(now){
     var started = !e.allDay && e.start <= now;
     addLi(list, 'day' + (started ? ' now' : ''), [['day-time', e.allDay ? '終日' : started ? '〜' + hm(e.end) : hm(e.start)], ['day-title', e.title]]);
   });
-  fitList(list, 'day');
+  fitList(list);
 }
 
 /* 天気: WMO の天気コード → アイコンと言葉 */
@@ -1315,7 +1314,7 @@ function render(){
 
   renderBath(now, v.bath);
 
-  // ダッシュボード（隠れているあいだは「ほか○件」の計算だけ飛ばす）
+  // ダッシュボード（隠れているあいだは、欄に入るかどうかを測るのだけ飛ばす）
   renderTasks(now, v); renderDay(now); renderWeather(now);
   renderPlants(now);
 }
@@ -1531,7 +1530,7 @@ document.addEventListener('keydown', function(e){
   var a = document.activeElement;
   revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.id === 'task-add')));
 });
-// 大きさが変わったら「ほか○件」を数え直す
+// 大きさが変わったら、一覧が欄に入るかどうかを測り直す
 var resizeTimer = null;
 window.addEventListener('resize', function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
 // 文字の高さはフォントの読み込みで変わるので、読み込み後にも数え直す
