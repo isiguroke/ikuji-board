@@ -15,7 +15,7 @@ Cloudflare Pages に置き、Cloudflare Access でログインした人だけが
 
 ```
 テレビ・iPad のブラウザ
-   │ 最初の1回だけログイン（Cloudflare Access、メールに届くコード）
+   │ 最初の1回だけログイン（Cloudflare Access、Google アカウント）
    ▼
 Cloudflare Pages：画面（index.html）
    │  /api/data（functions/api/data.js）
@@ -49,10 +49,32 @@ Cloudflare Pages：画面（index.html）
 3. 次のように設定します。
    - Application domain: `<プロジェクト名>.pages.dev`。もう1行追加して `*.<プロジェクト名>.pages.dev` も入れます（プレビュー用のURLも守るため）。
    - Session Duration: `1 month`（テレビで何度もログインしなくて済むように）
-   - Policy: Action は `Allow`、Include の Selector は `Emails` にして、自分と家族のメールアドレスを入れます。
-   - ログイン方法は、最初から入っている「One-time PIN」（メールに届くコード）のままで大丈夫です。
+   - Policy: Action は `Allow`、Include の Selector は `Emails` にして、見る人全員のメールアドレスを1行ずつ入れます（夫婦で見るなら2人分）。Google でログインするので、Google アカウントのメールアドレスを入れてください。
+   - ログイン方法は、A-3a で足す「Google」にチェックを入れます。テレビで Google ログインができるか確かめるまでは、「One-time PIN」（メールに届くコード）もチェックしたまま残しておくと安心です。Google だけにするときは「Instant Auth」をオンにすると、方法を選ぶ画面をとばしてすぐ Google の画面が出ます。
 4. 保存したら、作ったアプリを開いて **「Application Audience (AUD) Tag」** をコピーします。
 5. 「Settings」→「Custom Pages」に出ている **チームドメイン**（`<チーム名>.cloudflareaccess.com`）も控えます。
+
+### A-3a. Google でログインできるようにする
+
+アプリは Cloudflare Access のログイン証明を確かめているだけなので、ログイン方法を変えてもコードの変更はいりません。
+
+1. [Google Cloud Console](https://console.cloud.google.com/) でプロジェクトを作ります（名前は何でも大丈夫です）。
+2. 「OAuth 同意画面」を開き、種類を「外部」にして、アプリ名と連絡先メールを入れます。
+   - 公開状態が「テスト」のままだと、「テストユーザー」に足した Google アカウントしかログインできません。見る人全員を足すか、「本番環境に公開」にします。メールアドレスを読むだけなので、Google の審査はいりません。
+3. 「認証情報」→「OAuth クライアント ID を作成」→「ウェブ アプリケーション」を選び、次を入れます。
+   - 承認済みの JavaScript 生成元: `https://<チーム名>.cloudflareaccess.com`
+   - 承認済みのリダイレクト URI: `https://<チーム名>.cloudflareaccess.com/cdn-cgi/access/callback`
+4. 出てきた「クライアント ID」と「クライアント シークレット」を控えます。シークレットはパスワードと同じ扱いで、次の Cloudflare の画面にだけ貼ります。
+5. Zero Trust の「Settings」→「Authentication」→「Login methods」→「Add new」→「Google」で、クライアント ID とシークレットを貼って保存し、「Test」でログインできるか確かめます。
+6. 「Access」→「Applications」→ 育児ボードのアプリ →「Login methods」で「Google」にチェックを入れます（A-3 の手順3）。
+
+### A-3b. 見る人を増やす（夫婦で同じボードを見る）
+
+1. 「Access」→「Applications」→ 育児ボードのアプリ →「Policies」を開き、Include の `Emails` に足したい人の Google アカウントのメールアドレスを1行足して保存します。
+2. Google の同意画面が「テスト」のままなら、「テストユーザー」にもその人のアカウントを足します。
+3. 同じ `https://<プロジェクト名>.pages.dev` を開いて、その人の Google アカウントでログインすれば見られます。ログインは人ごと・端末ごとです。
+
+データは family-tasks の1か所から読むので、誰がどの端末で見ても同じボードが出ます。片方がタスクにチェックを入れると、もう片方には次の読み込み（定期の更新か再読み込み）で出ます。ほぼ同時にチェックしても、書き込みがぶつかったときは最新を読み直して書き直すので、片方の変更が消えることはありません。
 
 ### A-4. 秘密の値を Cloudflare に入れる
 
@@ -81,12 +103,12 @@ Cloudflare Pages：画面（index.html）
 
 ### A-5. 確かめる
 
-1. `https://<プロジェクト名>.pages.dev` を開き、メールアドレスを入れて、届いたコードでログインします。ボードと予定が出れば完了です。
+1. `https://<プロジェクト名>.pages.dev` を開き、Google アカウントでログインします（One-time PIN を残している場合は、メールアドレスを入れて届いたコードでも入れます）。ボードと予定が出れば完了です。
 2. ブラウザのシークレットウィンドウで開くと、ログイン画面だけが出ることも確かめてください。
 
 ### A-6. テレビ・iPad で開く
 
-1. テレビのブラウザで `https://<プロジェクト名>.pages.dev` を開き、A-5 と同じようにログインします。
+1. テレビのブラウザで `https://<プロジェクト名>.pages.dev` を開き、A-5 と同じようにログインします。テレビのブラウザによっては Google から「安全でない可能性があります」と断られることがあります。そのときは One-time PIN でログインしてください。
 2. ログインは Session Duration（1か月）ごとにやり直しです。期限が切れると画面の下に知らせが出るので、ページを再読み込みしてログインしてください。
 
 前の版の「直接読む版」でフィードURLを保存していた端末は、新しいページを開いたときに、その端末に残っていたURLを自動で消します。GitHub Pages の公開が残っていたら、リポジトリの Settings → Pages で止めてください。
