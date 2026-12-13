@@ -521,9 +521,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <label for="add-text">やること
       <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例: おしりふきを買う">
     </label>
-    <label for="add-group">グループ
-      <select id="add-group"></select>
-    </label>
     <label for="add-due">期限
       <input type="date" id="add-due">
     </label>
@@ -784,7 +781,7 @@ function renderTasks(now){
   }
   if (why){ both('msg-line', why); return done(); }
   if (tasks.error){ both('msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
-  var items = tasks.items || [];
+  var items = view = viewItems(); // 動かしてまだ書いていない担当・並びも当てたもの
   var today = dayStart(now), byLine = {}, kidsOf = {};
   items.forEach(function(it){ byLine[it.line] = it; if (it.parent != null) (kidsOf[it.parent] = kidsOf[it.parent] || []).push(it); });
   // 済みにしかけている印: 自分のほか、子なら親の印、親なら（子が全部押されていれば）いちばん最後に押した子の印
@@ -969,17 +966,40 @@ function showRow(li){
   else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight + pad;
 }
 
-/* ---------- 担当をドラッグで変える ---------- */
-// ダッシュボードのタスク（字下げなし・買い物でない・済みにしかけていないもの）を、別の担当の欄へドラッグして落とすと担当が変わる。子は親と一緒に動く。
+/* ---------- 担当と並びをドラッグで変える ---------- */
+// ダッシュボードのタスク（字下げなし・買い物でない・済みにしかけていないもの）を、ドラッグして落とした欄・場所へ動かす。子は親と一緒に動く。
 // マウスは押したまま少し動かすと、指（タッチ）は 0.45 秒長押しすると持ち上がる（すぐ動かしたときはスクロール）。
-// 持ち上げた行は浮いた札になって指に付いてくる。元の場所には同じ高さのすき間が残り、指が別の欄に入ると、すき間がその欄の
-// 落ちる位置（ファイルの順）へ移って、まわりの行がよける。落とすと札がすき間に収まる。
-// tasks.md へは、最後に動かしてから WHO_WAIT 待って、まとめて1回のコミットで書く。元の担当に戻したものは書かない
-var drag = null, press = null, settling = false, dragEnded = 0;
-var whoPend = {}, whoTimer = null, WHO_WAIT = 10000, MOVE_MS = 200;
-function whoOf(it){ var p = whoPend[taskKey(it)]; return p ? p.who : (it.who || ''); }
-function taskByKey(key){ return ((tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0]; }
+// 持ち上げた行は浮いた札になって指に付いてくる。元の場所には同じ高さのすき間が残り、指の位置に合わせてすき間が移って、
+// まわりの行がよける（欄をまたいでもよい）。落とすと札がすき間に収まる。
+// tasks.md へは、最後に動かしてから WHO_WAIT 待って、動かした順にまとめて1回のコミットで書く
+// （担当は名前の後ろの「 夫」「 妻」、場所はすぐ下のタスクの前へ行を移す）。ファイルのとおりに戻ったら書かない
+var drag = null, press = null, settling = false, dragEnded = 0, view = null;
+var moveOps = [], sentOps = [], whoTimer = null, WHO_WAIT = 10000, MOVE_MS = 200;
+function whoOf(it){ return it.who || ''; }
+function keyText(key){ return key.slice(key.indexOf('\t') + 1); }
+function taskByKey(key){ return (view || (tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0]; }
 function canDrag(it){ return !!it && it.parent == null && it.group !== '買い物' && !pend[taskKey(it)] && !$('#task-add').hidden; }
+// ファイルのタスクに、送っている途中の変更と、まだ送っていない変更を順に当てた並び（担当を変えたものは写しにする）
+function viewItems(){
+  var items = ((tasks && tasks.items) || []).slice();
+  function topAt(match){ for (var i = 0; i < items.length; i++) if (items[i].parent == null && match(items[i])) return i; return -1; }
+  function blockLen(i){ var n = 1; while (i + n < items.length && items[i + n].parent === items[i].line) n++; return n; }
+  sentOps.concat(moveOps).forEach(function(op){
+    var i = topAt(function(x){ return taskKey(x) === op.key; });
+    if (i < 0) i = topAt(function(x){ return x.text === op.text; });
+    if (i < 0) return;
+    var block = items.splice(i, blockLen(i)), c = {};
+    for (var k in block[0]) c[k] = block[0][k];
+    c.who = op.who || null; block[0] = c;
+    var at = i, mark = op.before != null ? op.before : op.after;
+    if (mark != null){
+      var j = topAt(function(x){ return x.text === mark; });
+      if (j >= 0) at = op.before != null ? j : j + blockLen(j);
+    }
+    Array.prototype.splice.apply(items, [at, 0].concat(block));
+  });
+  return items;
+}
 $('#task-list').addEventListener('pointerdown', function(e){
   if (drag || settling || (e.pointerType === 'mouse' && e.button !== 0)) return;
   var li = e.target.closest && e.target.closest('.task');
@@ -1015,7 +1035,7 @@ function startDrag(x, y){
   var g = document.createElement('div'), card = document.createElement('ul');
   g.className = 'drag-ghost'; g.setAttribute('aria-hidden', 'true');
   card.className = 'drag-card';
-  rows.forEach(function(row){ var c = row.cloneNode(true); c.removeAttribute('tabindex'); c.removeAttribute('role'); c.classList.remove('focus'); card.appendChild(c); });
+  rows.forEach(function(row){ var c = row.cloneNode(true); c.removeAttribute('tabindex'); c.removeAttribute('role'); card.appendChild(c); });
   g.style.width = (r.width + pad * 2) + 'px'; g.style.fontSize = getComputedStyle($('#task-list')).fontSize;
   g.appendChild(card);
   document.body.appendChild(g);
@@ -1023,7 +1043,7 @@ function startDrag(x, y){
   var hole = document.createElement('li'); hole.className = 'drag-hole'; hole.style.height = h + 'px';
   li.parentNode.insertBefore(hole, li);
   rows.forEach(function(row){ row.classList.add('drag-away'); });
-  drag = { key:taskKey(it), line:it.line, text:it.text, from:whoOf(it), to:whoOf(it), ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
+  drag = { key:taskKey(it), line:it.line, text:it.text, from:whoOf(it), to:whoOf(it), ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
   markHead();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
@@ -1032,28 +1052,34 @@ function startDrag(x, y){
 function moveDrag(x, y){
   var list = $('#task-list');
   drag.ghost.style.transform = 'translate(' + Math.round(x - drag.dx) + 'px,' + Math.round(y - drag.dy) + 'px)';
-  // 指の高さより上にある、いちばん下の見出しの欄に落とす
-  var heads = list.querySelectorAll('.who-head'), to = heads.length ? heads[0].getAttribute('data-who') : drag.from;
-  for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y) to = heads[i].getAttribute('data-who');
-  if (to !== drag.to){ drag.to = to; moveHole(to); markHead(); }
+  // 欄: 指の高さより上にある、いちばん下の見出し。場所: その欄で、指が上半分より上にある最初のタスクの前（なければ欄の最後）
+  var heads = list.querySelectorAll('.who-head'), to = heads.length ? heads[0].getAttribute('data-who') : drag.from, head = heads[0];
+  for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y){ to = heads[i].getAttribute('data-who'); head = heads[i]; }
+  var ref = null;
+  for (var n = head && head.nextElementSibling; n; n = n.nextElementSibling){
+    if (n.classList.contains('who-head')){ ref = n; break; }
+    if (!n.classList.contains('task') || n.classList.contains('child') || n.classList.contains('drag-away')) continue;
+    var b = n.getBoundingClientRect();
+    if (y < b.top + b.height / 2){ ref = n; break; }
+  }
+  if (to !== drag.to || ref !== drag.ref){
+    var sec = to !== drag.to;
+    drag.to = to; drag.ref = ref; moveHole(ref);
+    if (sec) markHead();
+  }
   // 欄がスクロールできるときは、上下の端に近づけると流す
   if (list.classList.contains('scroll')){
-    var b = list.getBoundingClientRect();
-    if (y < b.top + 40) list.scrollTop -= 12; else if (y > b.bottom - 40) list.scrollTop += 12;
+    var lb = list.getBoundingClientRect();
+    if (y < lb.top + 40) list.scrollTop -= 12; else if (y > lb.bottom - 40) list.scrollTop += 12;
   }
 }
 function markHead(){
   var heads = $('#task-list').querySelectorAll('.who-head');
   for (var j = 0; j < heads.length; j++) heads[j].classList.toggle('drop', heads[j].getAttribute('data-who') === drag.to);
 }
-// すき間を、その欄の中の落ちる位置（ファイルの順で、自分より後ろの行のすぐ前）へ移す。新しいすき間は開き、古いすき間は閉じる
-function moveHole(to){
-  var list = $('#task-list'), head = list.querySelector('.who-head[data-who="' + to + '"]'), ref = null;
-  for (var n = head && head.nextElementSibling; n; n = n.nextElementSibling){
-    if (n.classList.contains('who-head')){ ref = n; break; }
-    if (n.classList.contains('task') && !n.classList.contains('child') && !n.classList.contains('drag-away') && parseInt(n.getAttribute('data-key'), 10) > drag.line){ ref = n; break; }
-  }
-  var old = drag.hole, hole = document.createElement('li');
+// すき間を ref の前（null なら最後）へ移す。新しいすき間は開き、古いすき間は閉じる
+function moveHole(ref){
+  var list = $('#task-list'), old = drag.hole, hole = document.createElement('li');
   hole.className = 'drag-hole'; hole.style.height = '0px';
   list.insertBefore(hole, ref);
   hole.getBoundingClientRect(); // 0 の高さを一度描いてから開く
@@ -1062,11 +1088,24 @@ function moveHole(to){
   setTimeout(function(){ if (old.parentNode) old.parentNode.removeChild(old); }, MOVE_MS + 50);
   drag.hole = hole;
 }
+// すき間の場所を、すぐ下のタスクの前（before）か、すぐ上のタスクの後ろ（after）として書く。欄が空なら場所は変えない
+function holeOp(d){
+  var op = { key:d.key, line:d.line, text:d.text, who:d.to };
+  function skip(n){ return n && (n.classList.contains('drag-away') || n.classList.contains('drag-hole')); }
+  var n = d.hole.nextElementSibling;
+  while (skip(n)) n = n.nextElementSibling;
+  if (n && n.classList.contains('task')){ op.before = keyText(n.getAttribute('data-key')); return op; }
+  var p = d.hole.previousElementSibling;
+  while (skip(p) || (p && p.classList.contains('child'))) p = p.previousElementSibling;
+  if (p && p.classList.contains('task')) op.after = keyText(p.getAttribute('data-key'));
+  return op;
+}
 // 落とす（ok）か、取りやめる。札をすき間の位置へ動かして収めてから、描き直す
 function endDrag(ok){
-  var d = drag;
+  var d = drag, back = !ok && (d.to !== d.from || d.ref !== d.ref0);
+  if (back){ d.to = d.from; d.ref = d.ref0; moveHole(d.ref0); }
+  var op = ok ? holeOp(d) : null;
   drag = null; settling = true; dragEnded = Date.now();
-  if (!ok && d.to !== d.from){ drag = d; d.to = d.from; moveHole(d.from); drag = null; }
   setTimeout(function(){
     var r = d.hole.getBoundingClientRect();
     d.ghost.classList.add('settle');
@@ -1075,60 +1114,65 @@ function endDrag(ok){
       settling = false;
       if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
       document.body.classList.remove('dragging');
-      if (d.to !== d.from) setWhoLocal(d, d.to); else render();
+      if (op) addOp(op); else render();
     }, MOVE_MS);
-  }, d.to !== d.from || !ok ? 30 : 0);
+  }, back ? 30 : 0);
 }
-// 画面の担当を変えて、しばらく待ってからまとめて書く。ファイルの担当に戻したものは、書く予定から外す
-function setWhoLocal(d, who){
-  var it = taskByKey(d.key);
-  if (it && who === (it.who || '')) delete whoPend[d.key];
-  else whoPend[d.key] = { line:d.line, text:d.text, who:who };
+// 画面に当てて、しばらく待ってからまとめて書く。ファイルのとおりの並び・担当に戻ったら、書く予定を消す
+function addOp(op){
+  moveOps.push(op);
+  if (!sentOps.length && sameAsFile()) moveOps = [];
   render();
   clearTimeout(whoTimer); whoTimer = null;
-  if (Object.keys(whoPend).length && !isDemo) whoTimer = setTimeout(function(){ flushWho(false); }, WHO_WAIT);
+  if (moveOps.length && !isDemo) whoTimer = setTimeout(function(){ flushWho(false); }, WHO_WAIT);
+}
+function sameAsFile(){
+  var a = (tasks && tasks.items) || [], b = viewItems();
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i].line !== b[i].line || (a[i].who || '') !== (b[i].who || '')) return false;
+  return true;
 }
 function flushWho(leaving){
   clearTimeout(whoTimer); whoTimer = null;
-  var keys = Object.keys(whoPend);
-  if (!keys.length || isDemo) return;
-  var sent = {}, changes = keys.map(function(k){ var p = whoPend[k]; sent[k] = p.who; return { line:p.line, text:p.text, who:p.who }; });
+  if (!moveOps.length || isDemo || (sentOps.length && !leaving)) return;
+  var ops = moveOps;
+  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; return c; });
   var req = fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual', keepalive:!!leaving,
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'who', changes:changes }) });
   if (leaving) return;
-  // 送ったあとにまた動かしたものは、次に送るので残す
-  function forget(){ keys.forEach(function(k){ if (whoPend[k] && whoPend[k].who === sent[k]) delete whoPend[k]; }); }
+  sentOps = ops; moveOps = [];
   req.then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
         if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
         var code = j && j.error && j.error.code;
-        if (!res.ok) throw new Error(TASK_WRITE_ERR[code] || ERR[code] || '担当を変えられませんでした（' + res.status + '）');
+        if (!res.ok) throw new Error(TASK_WRITE_ERR[code] || ERR[code] || '動かせませんでした（' + res.status + '）');
       });
     })
-    .then(function(){ forget(); render(); }, function(e){
-      forget(); // 書けなかったものは、元の担当に戻す
-      showTaskMsg(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。担当をもう一度動かしてください');
-      render();
+    .then(function(){ sentOps = []; after(); }, function(e){
+      sentOps = []; // 書けなかったものは、ファイルのとおりに戻す
+      showTaskMsg(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度動かしてください');
+      after();
     });
+  // 送っているあいだに動かしたものは、続けて送る
+  function after(){ render(); if (moveOps.length) whoTimer = setTimeout(function(){ flushWho(false); }, WHO_WAIT); }
 }
 // ページを閉じる・隠すときは、待たずに送る
 window.addEventListener('pagehide', function(){ flushWho(true); });
 document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') flushWho(true); });
 
 /* ---------- タスクを追加する ---------- */
-// 見出しは tasks.md の決まりで5つに固定（family-tasks の README）
-var GROUPS = ['手続き', '育児', '買い物', '家', 'その他'], GKEY = 'ikuji-board-add-group', adding = false;
-GROUPS.forEach(function(g){ var o = document.createElement('option'); o.value = o.textContent = g; $('#add-group').appendChild(o); });
+// tasks.md は、やることを見出しなしで頭から並べ、買い物だけ最後の「## 買い物」の下に置く（family-tasks の README）。
+// ダッシュボードの＋は見出しの前の最後に、買い物タブの＋は「## 買い物」の下に足す
+var adding = false;
 var ADD_ERR = { empty_text:'やることを入れてください', text_too_long:'40字までにしてください', bad_due:'期限の日付が正しくありません',
   bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります',
-  group_not_found:'tasks.md にそのグループの見出しがありません' };
-// 買い物タブの「＋」から開いたときは、グループを「買い物」にする（前に選んだグループとしては覚えない）
+  group_not_found:'tasks.md に「## 買い物」の見出しがありません' };
 var addFrom = null;
 function openAdd(e){
   addFrom = e && e.currentTarget && e.currentTarget.id === 'shop-add' ? $('#shop-add') : $('#task-add');
   $('#add-text').value = ''; $('#add-due').value = ''; $('#add-msg').textContent = '';
-  var g = addFrom.id === 'shop-add' ? '買い物' : lsGet(GKEY); $('#add-group').value = GROUPS.indexOf(g) >= 0 ? g : 'その他';
+  $('#add-box h2').textContent = addFrom.id === 'shop-add' ? '買うものを追加' : 'タスクを追加';
   $('#add-box').hidden = false; gear.classList.remove('show');
   setTimeout(function(){ $('#add-text').focus(); }, 50);
 }
@@ -1139,10 +1183,9 @@ $('#add-cancel').addEventListener('click', closeAdd);
 $('#add-form').addEventListener('submit', function(e){
   e.preventDefault();
   if (adding) return;
-  var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), group = $('#add-group').value, due = $('#add-due').value;
+  var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), group = addFrom && addFrom.id === 'shop-add' ? '買い物' : '', due = $('#add-due').value;
   var msg = $('#add-msg');
   if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
-  if (!addFrom || addFrom.id !== 'shop-add') lsSet(GKEY, group);
   function done(err){
     adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = '追加';
     if (err){ msg.textContent = err; render(); return; }
@@ -1151,7 +1194,7 @@ $('#add-form').addEventListener('submit', function(e){
   adding = true; $('#add-submit').disabled = true; $('#add-submit').textContent = '保存中…'; msg.textContent = '';
   if (isDemo){
     var items = tasks.items, at = items.length;
-    for (var i = 0; i < items.length; i++) if (items[i].group === group) at = i + 1;
+    for (var i = 0; i < items.length; i++) if ((items[i].group === '買い物') === (group === '買い物')) at = i + 1;
     if (items.some(function(x){ return x.text === text; })) return done(ADD_ERR.duplicate);
     var w = / (夫|妻)$/.exec(text);
     items.splice(at, 0, { text:w ? text.slice(0, w.index) : text, who:w ? w[1] : null, due:due || null, group:group, line:1000 + items.length, sub:[] });
@@ -1707,9 +1750,11 @@ function demoCal(){
 function demoTasks(){
   var t = dayStart(Date.now());
   function ymd(n){ var d = new Date(t + (n + .5) * 86400000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  // 見出しは tasks.md と同じ順（手続き → 育児 → 買い物 → 家 → その他）に並べる
-  var ORDER = ['手続き', '育児', '買い物', '家', 'その他'];
-  function byGroup(list){ return list.map(function(it, i){ return { it:it, i:i }; }).sort(function(a, b){ return ORDER.indexOf(a.it.group) - ORDER.indexOf(b.it.group) || a.i - b.i; }).map(function(x){ return x.it; }); }
+  // tasks.md と同じ形: やることは見出しなしで先に、買い物は最後の「## 買い物」の下に（下の group は書き分けのためだけ）
+  function byGroup(list){
+    list.forEach(function(it){ if (it.group !== '買い物') it.group = ''; });
+    return list.filter(function(it){ return !it.group; }).concat(list.filter(function(it){ return it.group; }));
+  }
   // 子（kids）は親のすぐ後ろに並べ、/api/data と同じ形（親に sub、子に parent、どちらにも line）にする
   function flat(list){
     var out = [];

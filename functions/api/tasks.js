@@ -7,10 +7,17 @@
 //    その行の文字が変わっていたら（エージェントが書き換えた直後など）、書き換えずに conflict を返す。
 //    親なら、まだの子もまとめて「- [x]」にする。子で、それで親の子が全部済んだら、親も同じコミットで「- [x]」にする。
 // 2. 追加する: { "action": "add", "text": "おしりふき", "group": "買い物", "due": "2026-12-20" }
-//    「## 買い物」の見出しの中の最後のタスクの次に「- [ ] おしりふき 📅 2026-12-20」を1行足す（due は省略できる）。
-//    見出しがなければ足さない（見出しはファイルの決まりで5つに固定）。同じ文字の「まだ」のタスクがあれば duplicate を返す。
-// 3. 担当を変える: { "action": "who", "changes": [{ "line": 12, "text": "子を健康保険に入れる", "who": "妻" }, ...] }
-//    ボードは、動かし終えてしばらくしてから、まとめて1回のコミットで送る（行き来させてもコミットが増えないように）。
+//    tasks.md は、やることを見出しなしでファイルの頭から並べ、買い物だけ最後の「## 買い物」の下に置く。
+//    group が "買い物" なら「## 買い物」の中の最後のタスクの次に、group がない（"" か省略）なら「## 買い物」より前の
+//    最後のタスクの次に「- [ ] おしりふき 📅 2026-12-20」を1行足す（due は省略できる）。
+//    「## 買い物」がないときは、買い物は足さず（group_not_found）、やることはファイルの最後のタスクの次に足す。
+//    前の形（見出しが5つ）のファイルで group に見出しの名前を渡したときは、その見出しの中に足す。
+//    同じ文字の「まだ」のタスクがあれば duplicate を返す。
+// 3. 担当と並びを変える: { "action": "who", "changes": [{ "line": 12, "text": "子を健康保険に入れる", "who": "妻", "before": "保育園の書類を出す" }, ...] }
+//    ボードでドラッグして落としたもの。ボードは、動かし終えてしばらくしてから、まとめて1回のコミットで送る
+//    （行き来させてもコミットが増えないように）。changes は動かした順で、前から1つずつ当てる。
+//    before があれば、そのタスク（字下げなし、名前で探す）の行の前へ、after があればそのタスクの子の後ろへ、
+//    行を子ごと移す。どちらもなければ場所は変えない。
 //    字下げなしのタスクの行の、名前の後ろの「 夫」「 妻」を書き換える（who が "" なら外す）。期限（📅）はそのまま残す。
 //    子の行と、## 買い物 のタスクは変えない（子は親の欄に入り、買い物は担当で分けないため）。
 // 返すもの: { ok: true, tasks: <読み直したタスク> } か { error: { code } }
@@ -46,7 +53,8 @@ export async function onRequestPost({ request, env }) {
     change = markDone(body.line, body.text, body.under || '');
   } else if (body && body.action === 'who') {
     const list = Array.isArray(body.changes) ? body.changes : [body];
-    const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0;
+    const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0 ||
+      (c.before != null && typeof c.before !== 'string') || (c.after != null && typeof c.after !== 'string') || (c.before != null && c.after != null);
     if (!list.length || list.length > 30 || list.some(bad)) return json({ error: { code: 'bad_request' } }, 400);
     change = setWhoMany(list);
   } else if (body && body.action === 'add') {
@@ -160,20 +168,47 @@ export function setWho(line, text, who) {
   };
 }
 
-// いくつかの担当の変更を、1回のコミットにまとめる。どれか1つでも当てられなければ、どれも書き換えない
+// いくつかの担当・並びの変更を、1回のコミットにまとめる。どれか1つでも当てられなければ、どれも書き換えない
 export function setWhoMany(list) {
-  return (lines, before) => {
+  return (lines) => {
     const changed = [];
-    let message = '';
+    let message = '', moved = false;
+    const original = lines.slice();
     for (const c of list) {
-      const r = setWho(c.line, c.text, c.who)(lines, before);
+      // 前の変更で行がずれるので、1つごとに読み直す（見つけるのは名前で）
+      const r = setWho(c.line, c.text, c.who)(lines, parseTasks(lines.join('\n')));
       if (r.error) return r;
       if (!r.unchanged) { changed.push(c); message = r.message; }
+      if (c.before != null || c.after != null) {
+        const m = moveTask(lines, c);
+        if (m.error) return m;
+        if (m.moved) moved = true;
+      }
     }
-    if (!changed.length) return { unchanged: true };
-    if (changed.length > 1) message = 'タスク: 担当を変える（ボードから）: ' + changed.map((c) => c.text.slice(0, 30) + '→' + (c.who || 'なし')).join('、');
+    if (lines.join('\n') === original.join('\n')) return { unchanged: true };
+    const whoList = changed.map((c) => c.text.slice(0, 30) + '→' + (c.who || 'なし')).join('、');
+    if (moved) message = 'タスク: 並べ替え（ボードから）' + (changed.length ? ': ' + whoList : '');
+    else if (changed.length > 1) message = 'タスク: 担当を変える（ボードから）: ' + whoList;
     return { message };
   };
+}
+// 行を子ごと、目印のタスクの前（before）か、目印の子の後ろ（after）へ移す。買い物とやることの間では移さない
+function moveTask(lines, c) {
+  const now = parseTasks(lines.join('\n'));
+  const item = findItem(now, c.line, c.text, '');
+  const mark = c.before != null ? c.before : c.after;
+  const anchors = now.items.filter((it) => it.parent == null && it.text === mark);
+  if (!item || item.parent != null || anchors.length !== 1) return { error: { code: 'conflict' } };
+  const anchor = anchors[0];
+  if (anchor === item) return { moved: false };
+  if ((anchor.group === '買い物') !== (item.group === '買い物')) return { error: { code: 'bad_request' } };
+  const last = (it) => Math.max(it.line, ...it.sub); // 済みの子も含めて、子の最後の行まで
+  const start = item.line, count = last(item) - start + 1;
+  const block = lines.splice(start, count);
+  let at = c.before != null ? anchor.line : last(anchor) + 1;
+  if (at > start) at -= count;
+  lines.splice(at, 0, ...block);
+  return { moved: at !== start };
 }
 
 // その行の「- [ ]」を「- [x]」にする。まだのタスクの行でなければ何もしないで false
@@ -186,9 +221,9 @@ function check(lines, n) {
 
 // 追加する内容を確かめて整える
 export function checkAdd(body) {
-  if (typeof body.text !== 'string' || typeof body.group !== 'string') return { error: { code: 'bad_request' } };
+  if (typeof body.text !== 'string' || (body.group != null && typeof body.group !== 'string')) return { error: { code: 'bad_request' } };
   const text = body.text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const group = body.group.trim();
+  const group = (body.group || '').trim();
   if (!text) return { error: { code: 'empty_text' } };
   if ([...text].length > MAX_TEXT) return { error: { code: 'text_too_long' } };
   let due = null;
@@ -201,7 +236,7 @@ export function checkAdd(body) {
   const line = '- [ ] ' + text + (due ? ' 📅 ' + due : '');
   // 足した行をボードが読むと同じ文字・同じ期限になるか（記号や日付が入っていると変わる）
   // 末尾の「 夫」「 妻」は担当として読まれるので、名前＋担当で比べる
-  const back = parseTasks('## ' + group + '\n' + line).items[0];
+  const back = parseTasks((group ? '## ' + group + '\n' : '') + line).items[0];
   if (!back || back.text + (back.who ? ' ' + back.who : '') !== text || back.due !== due) return { error: { code: 'bad_text' } };
   return { text, name: back.text, group, due, line };
 }
@@ -210,19 +245,26 @@ export function checkAdd(body) {
 export function addTask(add) {
   return (lines, before) => {
     if (before.items.some((it) => it.text === add.name)) return { error: { code: 'duplicate' } };
-    let head = -1, end = lines.length, inCode = false;
+    let head = -1, end = lines.length, inCode = false, shop = -1;
     for (let i = 0; i < lines.length; i++) {
       if (/^\s*(```|~~~)/.test(lines[i])) { inCode = !inCode; continue; }
       if (inCode) continue;
       const h = HEADING.exec(lines[i]);
       if (!h) continue;
-      if (head >= 0) { end = i; break; }
+      if (shop < 0 && h[1].trim() === '買い物') shop = i;
+      if (!add.group) continue;
+      if (head >= 0) { if (end === lines.length) end = i; continue; }
       if (h[1].trim() === add.group) head = i;
     }
-    if (head < 0) return { error: { code: 'group_not_found' } };
+    if (!add.group) {
+      // やること: 「## 買い物」より前（なければファイル全体）の最後のタスク（子も含む）の次。タスクがなければ見出しの前
+      head = -1; end = shop >= 0 ? shop : lines.length;
+    } else if (head < 0) return { error: { code: 'group_not_found' } };
     let at = head + 1;
     for (let i = head + 1; i < end; i++) if (ANY_TASK.test(lines[i])) at = i + 1;
-    lines.splice(at, 0, add.line);
+    // 見出しのすぐ前に足すときは、見出しとの間に空行を残す
+    if (at < lines.length && HEADING.test(lines[at])) lines.splice(at, 0, add.line, '');
+    else lines.splice(at, 0, add.line);
     return { message: 'タスク: ' + add.text + ' を追加（ボードから）' };
   };
 }
