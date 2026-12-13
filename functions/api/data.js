@@ -422,31 +422,52 @@ async function getWeather(env, tz) {
   if (forecast.error) return forecast;
   // いまの気温と雨は、アメダスの観測で置き換える（読めなければ予報のまま）
   const obs = await getAmedas(env, lat, lon);
-  return obs ? Object.assign({}, forecast, { now: withObs(forecast.now, obs) }) : forecast;
+  if (!obs) return forecast;
+  return Object.assign({}, forecast, { now: withObs(forecast.now, obs) });
 }
 
+// 雲の量（%）がこれ以上なら、予報が晴れ・晴れ時々くもりでも、くもりのアイコンにする
+// （気象庁の決まりでは雲が8割までは「晴れ」だが、6〜7割の空はくもりに見えるため）
+const CLOUDY = 60;
+const SUNNY = (c) => c >= 0 && c <= 2;
+export function cloudy(code, cover) { return SUNNY(code) && typeof cover === 'number' && cover >= CLOUDY ? 3 : code; }
+
+
+// 予報のモデル。日本の既定（気象庁のモデル）は雨や雲を早く切り上げやすかったので、ECMWF（ヨーロッパ中期予報センター）の
+// 9km のモデルを使う。読めないときは Open-Meteo の既定のモデルで読み直す
+const FORECAST_MODELS = ['ecmwf_ifs', ''];
 async function getForecast(lat, lon, tz) {
+  let value = { error: { code: 'fetch_failed' } };
+  for (const model of FORECAST_MODELS) {
+    value = await readForecast(lat, lon, tz, model);
+    if (!value.error) break;
+  }
+  memo.weather = { at: Date.now(), value };
+  return value;
+}
+
+async function readForecast(lat, lon, tz, model) {
   const q = new URLSearchParams({
     latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: tz, timeformat: 'unixtime', forecast_days: '3', // 夜でも24時間先まで出せるように
-    current: 'temperature_2m,weather_code,is_day',
-    hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+    current: 'temperature_2m,weather_code,cloud_cover,is_day',
+    hourly: 'temperature_2m,weather_code,cloud_cover,precipitation_probability,is_day',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
   });
+  if (model) q.set('models', model);
   let value;
   try {
     const res = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { headers: { accept: 'application/json' } });
     const b = await res.json().catch(() => null);
-    if (!res.ok || !b || !b.current || !b.hourly || !b.daily) throw new Error('http ' + res.status);
+    if (!res.ok || !b || !b.current || !b.hourly || !b.daily || b.current.weather_code == null) throw new Error('http ' + res.status);
     const H = b.hourly, D = b.daily;
     value = {
-      now: { temp: b.current.temperature_2m, code: b.current.weather_code, day: b.current.is_day === 1 },
-      hours: H.time.map((t, i) => ({ t: t * 1000, temp: H.temperature_2m[i], code: H.weather_code[i], pop: H.precipitation_probability[i], day: H.is_day[i] === 1 })),
+      now: { temp: b.current.temperature_2m, code: cloudy(b.current.weather_code, b.current.cloud_cover), day: b.current.is_day === 1 },
+      hours: H.time.map((t, i) => ({ t: t * 1000, temp: H.temperature_2m[i], code: cloudy(H.weather_code[i], H.cloud_cover ? H.cloud_cover[i] : null), pop: H.precipitation_probability[i], day: H.is_day[i] === 1 })),
       days: D.time.map((t, i) => ({ t: t * 1000, code: D.weather_code[i], max: D.temperature_2m_max[i], min: D.temperature_2m_min[i], pop: D.precipitation_probability_max[i] })),
     };
   } catch (e) {
     value = { error: { code: 'fetch_failed' } };
   }
-  memo.weather = { at: Date.now(), value };
   return value;
 }
 
