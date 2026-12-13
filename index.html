@@ -163,6 +163,12 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em var(--inset); overflow:hidden }
 /* CardHeader: 題（font-medium）と、右に件数・ボタン（CardAction） */
 .p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1em; font-weight:500; line-height:1.375; color:var(--ink); white-space:nowrap }
+/* 開け閉めのボタンは、見出しの空いているところ（右の件数・＋の手前まで）に広げて、どこを押しても開け閉めできるようにする */
+.p-fold { flex:1; min-width:0; display:flex; align-items:center; justify-content:flex-start; text-align:left; gap:.375em; margin:-.375em -.5em; padding:.375em .5em; font:inherit; color:inherit; background:none; border:0; border-radius:.5em; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+/* アコーディオン: 見出しを押すと中身を隠す。隠した欄は見出しだけの高さになり、空いた分は同じ列のほかの欄が使う */
+.panel.folded { align-self:start }
+.panel.folded > :not(.p-title) { display:none }
+.panel.folded .p-title { margin-bottom:0 }
 .p-count { margin-left:auto; font-size:var(--fs-s); font-weight:400; color:var(--muted) }
 .p-list { list-style:none; margin:0 -.75em; padding:0 .75em; flex:1; min-height:0; overflow:hidden } /* 左右のゆとりは、フォーカスの枠と、右へはみ出す期限の札が欠けないように */
 .msg-line { color:var(--muted); font-size:var(--fs-s) }
@@ -452,15 +458,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
     <section class="panel p-tasks" aria-labelledby="h-tasks">
-      <h2 class="p-title" id="h-tasks">タスク<span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="タスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+      <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">タスク</button><span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="タスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
       <ul class="p-list" id="task-list"></ul>
     </section>
     <section class="panel p-weather" aria-labelledby="h-weather">
-      <h2 class="p-title" id="h-weather">天気</h2>
+      <h2 class="p-title" id="h-weather"><button type="button" class="p-fold" id="fold-weather" aria-expanded="true" aria-controls="weather">天気</button></h2>
       <div id="weather"></div>
     </section>
     <section class="panel p-agenda" aria-labelledby="h-agenda">
-      <h2 class="p-title" id="h-agenda">今日の予定</h2>
+      <h2 class="p-title" id="h-agenda"><button type="button" class="p-fold" id="fold-agenda" aria-expanded="true" aria-controls="day-list">今日の予定</button></h2>
       <ul class="p-list" id="day-list"></ul>
     </section>
   </div>
@@ -1507,6 +1513,23 @@ function wxKind(code, day){
 function wxIcon(k, label){ return '<svg class="wx-ico k-' + k + '" viewBox="0 0 24 24" ' + (label ? 'role="img" aria-label="' + label + '"' : 'aria-hidden="true"') + '>' + WX_SVG[k] + '</svg>'; }
 function deg(x){ return typeof x === 'number' && isFinite(x) ? Math.round(x) + '°' : '—'; }
 
+/* ダッシュボードの欄の開け閉め（端末ごとに覚える） */
+var FOLD_KEY = 'ikuji-folded';
+function foldedSet(){ try { var a = JSON.parse(lsGet(FOLD_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function applyFold(btn, shut){
+  btn.closest('.panel').classList.toggle('folded', shut);
+  btn.setAttribute('aria-expanded', shut ? 'false' : 'true');
+}
+Array.prototype.forEach.call(document.querySelectorAll('.p-fold'), function(btn){
+  applyFold(btn, foldedSet().indexOf(btn.id) >= 0);
+  btn.addEventListener('click', function(){
+    var shut = btn.getAttribute('aria-expanded') === 'true', list = foldedSet().filter(function(x){ return x !== btn.id; });
+    if (shut) list.push(btn.id);
+    lsSet(FOLD_KEY, list.length ? JSON.stringify(list) : '');
+    applyFold(btn, shut);
+    render();
+  });
+});
 function renderWeather(now){
   var box = $('#weather');
   var why = unavailable(weather, 'WEATHER_LAT と WEATHER_LON');
@@ -1890,11 +1913,13 @@ document.addEventListener('keydown', function(e){
     revealGear(false);
     return;
   }
-  // ダッシュボードと買い物では上下でタスクを選ぶ（決定ボタンで完了・取り消し）。いちばん上は「＋」
+  // ダッシュボードと買い物では上下でタスクを選ぶ（決定ボタンで完了・取り消し）
   if ((view === 'dash' || view === 'shop') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
     var pre = view === 'dash' ? 'task' : 'shop';
-    var rows = Array.prototype.slice.call(document.querySelectorAll('#' + pre + '-list .task:not(.ro)'));
-    if (!$('#' + pre + '-add').hidden) rows.unshift($('#' + pre + '-add'));
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#' + pre + '-list .task:not(.ro)')).filter(function(r){ return r.offsetParent; });
+    var addBtn = $('#' + pre + '-add'), canAdd = !addBtn.hidden && addBtn.offsetParent;
+    if (canAdd) rows.unshift(addBtn); // いちばん上は「＋」
+    if (pre === 'task'){ rows.unshift($('#fold-tasks')); rows.push($('#fold-weather'), $('#fold-agenda')); } // ダッシュボード: タスクの見出し → ＋ → タスク → 天気の見出し → 今日の予定の見出し
     if (rows.length){
       e.preventDefault();
       var at = rows.indexOf(document.activeElement);
