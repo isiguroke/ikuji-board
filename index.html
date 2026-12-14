@@ -343,17 +343,46 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .settings { position:fixed; inset:0; z-index:5; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto }
 .settings[hidden] { display:none }
 .sheet { width:min(640px, 100%); margin:auto; background:var(--face); border:1px solid var(--line-2); border-radius:16px; box-shadow:0 12px 32px rgba(0,0,0,.14); padding:clamp(20px, 4vmin, 40px); display:flex; flex-direction:column; gap:20px; font-size:max(16px, var(--fs)) }
-.sheet h2 { margin:0; font-size:1em; font-weight:600 }
-.sheet p { margin:0; color:var(--muted); line-height:1.6; font-size:.8em }
-/* Input: 上にラベル、枠は --border-strong、角丸 */
-.sheet label { display:flex; flex-direction:column; gap:8px; font-size:.8em; font-weight:500; color:var(--ink-2) }
-.sheet input, .sheet select { font:inherit; font-weight:400; font-size:max(16px, 1.25em); color:var(--ink); background:var(--well); border:1px solid var(--line-2); border-radius:12px; padding:.6em .8em; width:100%; transition:border-color 200ms var(--ease) }
-.sheet input:focus, .sheet select:focus { border-color:var(--ink) }
-.sheet .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end }
+.sheet h2 { margin:0; font-size:1.25em; line-height:1.4; font-weight:600 }
+.sheet label, .sheet .msg { font-size:.875em; line-height:1.5 }
+.sheet label { display:flex; flex-direction:column; gap:8px; font-weight:500; color:var(--ink-2) }
+.sheet input, .sheet select, .sheet button { font:inherit; font-size:max(16px, var(--fs)); line-height:1.5; min-height:44px; color:var(--ink) }
+.sheet input, .sheet select { font-weight:400; background:var(--well); border:1px solid var(--line-2); border-radius:12px; padding:8px 12px; width:100%; min-width:0; transition:border-color 200ms var(--ease) }
+.sheet input:focus, .sheet select:focus { border-color:var(--ink); outline-offset:0 }
+.sheet .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-top:4px }
 /* Button: ふだんは枠だけ（outline）、決めるボタンは塗りつぶす */
-.sheet button { font:inherit; font-size:1em; font-weight:500; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:.6em 1.25em; cursor:pointer }
+.sheet button { font-weight:500; background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:8px 16px; cursor:pointer }
+#demo-btn { margin-right:auto; padding-inline:4px; border-color:transparent; color:var(--ink-2); font-size:.875em }
+@media (max-width:360px) {
+  .sheet button { padding-inline:12px }
+}
 .sheet .primary { background:var(--ink); color:var(--bg); border-color:var(--ink) }
-.sheet .msg { color:var(--over-ink); font-size:.8em; min-height:1.4em }
+.sheet .msg { color:var(--over-ink) }
+.sheet .msg:empty { display:none }
+.sheet .date-open { display:flex; align-items:center; justify-content:space-between; width:100%; padding:8px 12px; border-radius:12px; background:var(--well); font-weight:400 }
+.date-open svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round }
+.date-open.empty { color:var(--muted) }
+#calendar { width:min(400px, 100% - 32px); max-height:calc(100% - 32px); padding:20px; color:var(--ink); font-size:16px; gap:16px }
+#calendar:not([open]) { display:none }
+#calendar::backdrop { background:rgba(0,0,0,.45) }
+.sheet-head, .cal-month { display:flex; align-items:center; justify-content:space-between; gap:4px }
+.sheet-head { margin:-8px -8px -8px 0 }
+.sheet-head button { width:44px; height:44px; padding:0; border-color:transparent }
+#calendar button { padding:0; border-color:transparent; width:44px }
+.sheet-head svg, .cal-month svg { width:20px; height:20px; display:block; margin:auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#calendar select { width:auto; padding:4px; border:0; font-weight:500; background-color:var(--face) }
+.cal-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); row-gap:4px; text-align:center; align-items:center }
+.cal-grid span { font-size:14px; line-height:24px; color:var(--muted); margin-bottom:4px }
+#calendar .cal-day { width:100%; max-width:44px; justify-self:center; font-weight:400 }
+#calendar [aria-current=date] { border-color:var(--ink) }
+#calendar .cal-day:focus-visible { outline-offset:-2px; outline-color:var(--accent) }
+#calendar [aria-pressed=true] { background:var(--ink); color:var(--bg); font-weight:500 }
+#calendar .cal-actions { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding-top:12px }
+#calendar .cal-actions button { width:auto; padding:0 12px }
+@media (max-width:360px) {
+  #calendar { padding:12px }
+  #calendar .cal-day { min-height:36px }
+}
 
 /* 縦長・正方形に近い画面（スマホ縦、iPad縦）は縦に並べる */
 @media (max-aspect-ratio: 5/4) {
@@ -423,7 +452,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 @media (pointer: coarse) {
   .p-add, .tabs button { position:relative }
   .p-add::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
-  .sheet button, .sheet input, .sheet select { min-height:44px }
 }
 .settings:not([hidden]) { animation:fade-in 200ms var(--ease) }
 .settings:not([hidden]) .sheet { animation:sheet-in 360ms var(--ease) }
@@ -554,14 +582,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
 <div class="settings" id="settings" hidden>
   <form class="sheet" id="settings-form" autocomplete="off">
-    <h2>設定</h2>
+    <div class="sheet-head">
+      <h2>設定</h2>
+      <button type="button" id="close-btn" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
     <label for="birthday">誕生日
       <input type="date" id="birthday">
     </label>
     <div class="msg" id="settings-msg"></div>
     <div class="row">
       <button type="button" id="demo-btn">デモで表示</button>
-      <button type="button" id="close-btn">閉じる</button>
       <button type="submit" class="primary">保存</button>
     </div>
   </form>
@@ -569,7 +599,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
 <div class="settings" id="add-box" hidden>
   <form class="sheet" id="add-form" autocomplete="off">
-    <h2>タスクを追加</h2>
+    <div class="sheet-head">
+      <h2>タスクを追加</h2>
+      <button type="button" id="add-cancel" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
     <label for="add-text">やること
       <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例: おしりふきを買う">
     </label>
@@ -578,12 +611,28 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     </label>
     <div class="msg" id="add-msg"></div>
     <div class="row">
-      <button type="button" id="add-cancel">やめる</button>
       <button type="submit" class="primary" id="add-submit">追加</button>
     </div>
   </form>
 </div>
 
+<dialog class="sheet" id="calendar" aria-labelledby="cal-title">
+  <div class="sheet-head">
+    <h2 id="cal-title"></h2>
+    <button type="button" id="cal-close" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="cal-month">
+    <button type="button" id="cal-prev" aria-label="前の月"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <select id="cal-year" aria-label="年"></select>
+    <select id="cal-month" aria-label="月"></select>
+    <button type="button" id="cal-next" aria-label="次の月"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+  <div class="cal-grid" id="cal-days"></div>
+  <div class="cal-actions">
+    <button type="button" id="cal-clear">クリア</button>
+    <button type="button" id="cal-today">今日</button>
+  </div>
+</dialog>
 <script>
 (function(){
 'use strict';
@@ -1257,9 +1306,98 @@ var ADD_ERR = { empty_text:'やることを入れてください', text_too_long
   bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります',
   group_not_found:'tasks.md に「## 買い物」の見出しがありません' };
 var addFrom = null;
+// 日付の保存形式はそのままに、期限と誕生日で同じカレンダーを使う。
+var calendar = $('#calendar'), dateField, calYear = $('#cal-year'), calMonth = $('#cal-month');
+function syncDateButton(field){
+  var button = $('#' + field.id + '-open');
+  if (!button) return field;
+  var d = new Date(ymdDay(field.value));
+  button.firstChild.textContent = field.value ? d.getFullYear() + '年' + (d.getMonth()+1) + '月' + d.getDate() + '日' : '未設定';
+  button.classList.toggle('empty', !field.value);
+  return button;
+}
+function drawMonth(year, month){
+  var first = new Date(year, month, 1), grid = $('#cal-days'), today = ymdOf(Date.now());
+  year = first.getFullYear(); month = first.getMonth();
+  if (!calYear.options.length || year < +calYear.options[0].value || year > +calYear.options[calYear.options.length-1].value){
+    calYear.length = 0;
+    for (var y = year-100; y <= year+20; y++) calYear.add(new Option(y+'年', y));
+  }
+  calYear.value = year; calMonth.value = month;
+  grid.textContent = '';
+  WD.forEach(function(day){ var label = document.createElement('span'); label.textContent = day; grid.appendChild(label); });
+  var count = new Date(year, month+1, 0).getDate();
+  for (var i = 1; i <= count; i++){
+    var day = document.createElement('button'), value = ymdOf(new Date(year, month, i));
+    day.type = 'button'; day.className = 'cal-day'; day.value = value; day.textContent = i;
+    if (i === 1) day.style.gridColumnStart = first.getDay()+1;
+    day.setAttribute('aria-label', year+'年'+(month+1)+'月'+i+'日');
+    day.setAttribute('aria-pressed', value === dateField.value);
+    if (value === today) day.setAttribute('aria-current', 'date');
+    grid.appendChild(day);
+  }
+}
+function chooseDate(value){
+  dateField.value = value;
+  syncDateButton(dateField);
+  calendar.close();
+}
+if (calendar.showModal){
+  for (var m = 0; m < 12; m++) calMonth.add(new Option((m+1)+'月', m));
+  [$('#birthday'), $('#add-due')].forEach(function(field){
+    var button = document.createElement('button'), label = field.parentNode;
+    button.type = 'button'; button.className = 'date-open'; button.id = field.id+'-open';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>';
+    field.type = 'hidden'; label.htmlFor = button.id; label.appendChild(button);
+    button.onclick = function(){
+      dateField = field;
+      var d = field.value ? new Date(ymdDay(field.value)) : new Date();
+      $('#cal-title').textContent = field.id === 'birthday' ? '誕生日' : '期限';
+      drawMonth(d.getFullYear(), d.getMonth());
+      calendar.showModal();
+      (calendar.querySelector('[aria-pressed=true]') || calendar.querySelector('[aria-current=date]') || calYear).focus();
+    };
+  });
+  calYear.onchange = calMonth.onchange = function(){ drawMonth(+calYear.value, +calMonth.value); };
+  $('#cal-prev').onclick = function(){ drawMonth(+calYear.value, +calMonth.value-1); };
+  $('#cal-next').onclick = function(){ drawMonth(+calYear.value, +calMonth.value+1); };
+  $('#cal-days').onclick = function(e){ if (e.target.value) chooseDate(e.target.value); };
+  $('#cal-days').onkeydown = function(e){
+    var step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[e.key];
+    if (!step || !e.target.value) return;
+    e.preventDefault();
+    var d = new Date(ymdDay(e.target.value));
+    d.setDate(d.getDate() + step);
+    if (d.getMonth() !== +calMonth.value) drawMonth(d.getFullYear(), d.getMonth());
+    this.querySelector('[value="'+ymdOf(d)+'"]').focus();
+  };
+  $('#cal-today').onclick = function(){ chooseDate(ymdOf(Date.now())); };
+  $('#cal-clear').onclick = function(){ chooseDate(''); };
+  $('#cal-close').onclick = function(){ calendar.close(); };
+}
+// 内側で押して外側で指を離した場合は閉じない。
+function closeOnBackdrop(box, close){
+  var startedOutside = false;
+  function outside(e){
+    if (e.target !== box) return false;
+    if (box !== calendar) return true;
+    var r = box.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom;
+  }
+  box.addEventListener('pointerdown', function(e){ startedOutside = outside(e); });
+  box.addEventListener('click', function(e){
+    if (startedOutside && outside(e)) close();
+    startedOutside = false;
+  });
+}
+closeOnBackdrop(calendar, function(){ calendar.close(); });
+closeOnBackdrop($('#settings'), closeSettings);
+closeOnBackdrop($('#add-box'), closeAdd);
 function openAdd(e){
   addFrom = e.currentTarget;
   $('#add-text').value = ''; $('#add-due').value = ''; $('#add-msg').textContent = '';
+  syncDateButton($('#add-due'));
   $('#add-box h2').textContent = addFrom.id !== 'task-add' ? '買うものを追加' : 'タスクを追加';
   $('#add-box').hidden = false; gear.classList.remove('show');
   setTimeout(function(){ $('#add-text').focus(); }, 50);
@@ -1951,6 +2089,7 @@ function revealGear(focus){
 document.addEventListener('pointermove', function(){ revealGear(false); });
 document.addEventListener('touchstart', function(){ revealGear(false); }, { passive:true });
 document.addEventListener('keydown', function(e){
+  if (calendar.open) return;
   if (drag){ if (e.key === 'Escape') endDrag(false); e.preventDefault(); return; }
   if (!$('#settings').hidden){ if (e.key === 'Escape') closeSettings(); return; }
   if (!$('#add-box').hidden){ if (e.key === 'Escape') closeAdd(); return; }
@@ -2003,10 +2142,11 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(function()
 
 function openSettings(){
   $('#birthday').value = birthday();
+  var birthdayButton = syncDateButton($('#birthday'));
   $('#settings-msg').textContent = '';
   $('#settings').hidden = false;
   gear.classList.remove('show');
-  setTimeout(function(){ $('#birthday').focus(); }, 50);
+  setTimeout(function(){ birthdayButton.focus(); }, 50);
 }
 function closeSettings(){ $('#settings').hidden = true; }
 gear.addEventListener('click', openSettings);
