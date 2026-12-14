@@ -362,7 +362,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
   .cards { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(3, minmax(0,1fr)); row-gap:var(--gap) }
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:stretch } /* タブの帯を、下のカードと同じ左右の端までのばす */
-  .tabs button { flex:1; display:flex; justify-content:center }
+  .tabs button { flex:1; display:flex; justify-content:center; align-items:center }
   /* スマホなど: 今日の予定 → 買い物 → タスク → 天気 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
   .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "weather";
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
@@ -1643,9 +1643,13 @@ function placeTabInd(move){
   var nav = $('.tabs'), ind = $('.tabs-ind'), tab = $('#tab-' + view);
   if (!nav || !ind || !tab || !tab.offsetWidth) return;
   ind.classList.toggle('still', !move);
-  ind.style.width = tab.offsetWidth + 'px';
-  ind.style.height = tab.offsetHeight + 'px';
-  ind.style.transform = 'translate(' + tab.offsetLeft + 'px,' + tab.offsetTop + 'px)';
+  // 端数を丸めず、押下時の縮小でも変わらない中心と元のサイズに合わせる
+  var bar = nav.getBoundingClientRect(), rect = tab.getBoundingClientRect(), size = getComputedStyle(tab);
+  var x = rect.left - bar.left - nav.clientLeft + (rect.width - parseFloat(size.width)) / 2;
+  var y = rect.top - bar.top - nav.clientTop + (rect.height - parseFloat(size.height)) / 2;
+  ind.style.width = size.width;
+  ind.style.height = size.height;
+  ind.style.transform = 'translate(' + x + 'px,' + y + 'px)';
   nav.classList.add('ready');
 }
 window.addEventListener('resize', function(){ placeTabInd(false); });
