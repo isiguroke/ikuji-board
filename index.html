@@ -181,9 +181,9 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .p-weather { grid-area:weather }
 .p-agenda { grid-area:agenda }
 .panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em var(--inset); overflow:hidden }
-/* CardHeader: 題（font-medium）と、右に件数・ボタン（CardAction） */
+/* CardHeader: 題（font-medium）と、右にボタン（CardAction） */
 .p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1.125em; font-weight:600; line-height:1.375; color:var(--ink); white-space:nowrap }
-/* 開け閉めのボタンは、見出しの空いているところ（右の件数・＋の手前まで）に広げて、どこを押しても開け閉めできるようにする */
+/* 開け閉めのボタンは、見出しの空いているところ（右の＋の手前まで）に広げて、どこを押しても開け閉めできるようにする */
 .p-fold { flex:1; min-width:0; display:flex; align-items:center; justify-content:flex-start; text-align:left; gap:.375em; margin:-.375em -.5em; padding:.375em .5em; font:inherit; color:inherit; background:none; border:0; border-radius:.5em; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 /* アコーディオン: 閉じた欄は見出しだけの高さにする。買い物はタスクの開閉にかかわらず内容に合わせる */
 .panel.folded { align-self:start }
@@ -200,7 +200,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 ::view-transition-group(*) { animation-duration:260ms; animation-timing-function:var(--ease) }
 ::view-transition-image-pair(*) { overflow:clip; border-radius:var(--radius) }
 ::view-transition-old(*), ::view-transition-new(*) { height:100%; object-fit:none; object-position:left top }
-.p-count { margin-left:auto; font-size:var(--fs-s); font-weight:400; color:var(--muted) }
+#food-sum { margin-left:auto; font-size:var(--fs-s); font-weight:400; color:var(--muted) }
 .p-list { list-style:none; margin:0 -.75em; padding:0 .75em; flex:1; min-height:0; overflow:hidden } /* 左右のゆとりは、フォーカスの枠と、右へはみ出す期限の札が欠けないように */
 .msg-line { color:var(--muted); font-size:var(--fs-s) }
 
@@ -283,7 +283,6 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .p-add { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
 .p-add[hidden] { display:none }
 .p-add svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
-.p-count + .p-add { margin-left:.75em }
 
 /* 買い物: 1枚の広いカードに買い物リスト。横に広いので、上から下へ詰めて、あふれたら右の段へ続ける */
 .shop { font-size:var(--fs) }
@@ -545,11 +544,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
     <div class="dash-lists">
       <section class="panel p-tasks" aria-labelledby="h-tasks">
-        <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="いまやるにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+        <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><button type="button" class="p-add" id="task-add" aria-label="いまやるにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
         <ul class="p-list" id="task-list"></ul>
       </section>
       <section class="panel p-tasks-later" aria-labelledby="h-later">
-        <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><span class="p-count" id="later-count"></span><button type="button" class="p-add" id="later-add" aria-label="これからにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+        <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><button type="button" class="p-add" id="later-add" aria-label="これからにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
         <ul class="p-list" id="later-list"></ul>
       </section>
     </div>
@@ -569,26 +568,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
   <div class="view plants" id="v-plants" role="tabpanel" aria-labelledby="tab-plants" hidden>
     <section class="panel p-due" aria-labelledby="h-plant-due">
-      <h2 class="p-title" id="h-plant-due">今日あげる<span class="p-count" id="plant-due-count"></span></h2>
+      <h2 class="p-title" id="h-plant-due">今日あげる</h2>
       <ul class="p-list" id="plant-due"></ul>
     </section>
     <section class="panel p-later" aria-labelledby="h-plant-later">
-      <h2 class="p-title" id="h-plant-later">これから<span class="p-count" id="plant-later-count"></span></h2>
+      <h2 class="p-title" id="h-plant-later">これから</h2>
       <ul class="p-list" id="plant-later"></ul>
     </section>
   </div>
 
   <div class="view plants" id="v-cats" role="tabpanel" aria-labelledby="tab-cats" hidden>
     <section class="panel p-due" aria-labelledby="h-cat-due">
-      <h2 class="p-title" id="h-cat-due">いまやる<span class="p-count" id="cat-due-count"></span></h2>
+      <h2 class="p-title" id="h-cat-due">いまやる</h2>
       <ul class="p-list" id="cat-due"></ul>
     </section>
     <section class="panel p-later" aria-labelledby="h-cat-later">
-      <h2 class="p-title" id="h-cat-later">これから<span class="p-count" id="cat-later-count"></span></h2>
+      <h2 class="p-title" id="h-cat-later">これから</h2>
       <ul class="p-list" id="cat-later"></ul>
     </section>
     <section class="panel p-food" aria-labelledby="h-food">
-      <h2 class="p-title" id="h-food"><span id="food-title">フード</span><span class="p-count" id="food-sum"></span></h2>
+      <h2 class="p-title" id="h-food"><span id="food-title">フード</span><span id="food-sum"></span></h2>
       <div class="food-chart" id="food-chart"></div>
     </section>
   </div>
@@ -897,7 +896,6 @@ function renderTasks(now){
   homeShop.textContent = '';
   homeShop.parentNode.hidden = true;
   list.textContent = laterList.textContent = slist.textContent = '';
-  $('#task-count').textContent = $('#later-count').textContent = '';
   function message(cls, t){ addLi(list, cls, t); addLi(laterList, cls, t); addLi(slist, cls, t); }
   if (taskMsg) message('task-msg', taskMsg);
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
@@ -955,8 +953,7 @@ function renderTasks(now){
   draw(homeShop, shop, null);
   homeShop.parentNode.hidden = !homeShop.childElementCount;
   // 両カードで担当の順と見出しを揃え、空の担当欄はドラッグ中だけ開く。
-  function drawCard(box, rows, count){
-    count.textContent = rows.length+'件';
+  function drawCard(box, rows){
     if (!rows.length) addLi(box, 'stage-empty', 'ここにタスクをドラッグして移動');
     WHO_ORDER.forEach(function(w){
       var section = rows.filter(function(it){ return secOf(it) === w; });
@@ -965,8 +962,8 @@ function renderTasks(now){
       draw(box, byDue(section), w);
     });
   }
-  drawCard(list, nowItems, $('#task-count'));
-  drawCard(laterList, later, $('#later-count'));
+  drawCard(list, nowItems);
+  drawCard(laterList, later);
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
   done();
 
@@ -1550,7 +1547,6 @@ function renderCare(c, now){
   var dueList = $('#' + c.id + '-due'), laterList = $('#' + c.id + '-later');
   keepTop(dueList); keepTop(laterList);
   dueList.textContent = ''; laterList.textContent = '';
-  $('#' + c.id + '-due-count').textContent = ''; $('#' + c.id + '-later-count').textContent = '';
   var why = unavailable(c.data, 'TASKS_GITHUB_REPO');
   if (why){ addLi(dueList, 'msg-line', why); return; }
   if (c.data.error){
@@ -1568,8 +1564,6 @@ function renderCare(c, now){
   function gi(r){ return groups.indexOf(r.p.group); }
   due.sort(function(a, b){ return gi(a) - gi(b) || b.s.sort - a.s.sort || a.i - b.i; });
   later.sort(function(a, b){ return gi(a) - gi(b) || a.s.sort - b.s.sort || a.i - b.i; });
-  $('#' + c.id + '-due-count').textContent = due.length ? due.length + c.unit : '';
-  $('#' + c.id + '-later-count').textContent = later.length ? later.length + c.unit : '';
   if (c.msg) addLi(dueList, 'task-msg', c.msg);
   if (!due.length) addLi(dueList, 'msg-line', (c.data.items || []).length ? c.emptyDue : c.emptyFile);
   function draw(list, rows){
