@@ -382,10 +382,13 @@ export function parseTasks(text) {
       top = { item: null };
       if (isDone) continue;
     }
-    const p = taskParts(m[3]);
+    const later = !child && group !== '買い物' && m[3].startsWith(LATER_PREFIX);
+    const p = taskParts(later ? m[3].slice(LATER_PREFIX.length) : m[3]);
     if (!p.text || items.length >= MAX_TASKS) continue;
     // line はファイルの何行目か（0から）。ボードから完了にするとき、どの行かを確かめるのに使う
     const it = { text: p.text, due: p.due, group, line: i, who: p.who };
+    if (p.memo) it.memo = p.memo;
+    if (later) it.later = true;
     if (child) it.parent = top.item.line;
     else { it.sub = []; top.item = it; }
     items.push(it);
@@ -394,15 +397,24 @@ export function parseTasks(text) {
 }
 // 子の行の字下げ（半角スペース2つ以上か、タブ）
 const TASK_INDENT = /^(?: {2,}|\t)/;
-// 「- [ ] 」のあと → 名前・期限・担当
+export const LATER_PREFIX = '🔜 ';
+// 書き戻し用に、区切りと空白を含む元の文字列を残す。
+export function splitTaskMemo(body) {
+  const at = body.indexOf(' ⏳ ');
+  return at < 0 ? { body, suffix: '' } : { body: body.slice(0, at), suffix: body.slice(at) };
+}
+
+// メモ内の日付や「夫」「妻」は、期限や担当として読まない。
 export function taskParts(body) {
+  const parts = splitTaskMemo(body);
+  body = parts.body;
   let due = null;
   const d = /(?:📅|期限[:：]?|due[:：]?)?\s*(\d{4})-(\d{2})-(\d{2})/i.exec(body);
   if (d) { due = d[1] + '-' + d[2] + '-' + d[3]; body = body.slice(0, d.index) + ' ' + body.slice(d.index + d[0].length); }
   let who = null;
   const w = / (夫|妻)[ \t]*$/.exec(body);
   if (w) { who = w[1]; body = body.slice(0, w.index); }
-  return { text: plain(body), due, who };
+  return { text: plain(body), due, who, memo: parts.suffix.slice(' ⏳ '.length).trim() };
 }
 
 export function splitLines(text) { return text.split(/\r\n|\n|\r/); }

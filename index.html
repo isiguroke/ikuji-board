@@ -164,12 +164,19 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .card.over .disc .rim { stroke:var(--over); stroke-width:3 }
 .card.over .big, .card.over .sub { color:var(--over-ink) }
 
-/* ダッシュボード: 左にタスクと買い物、右に天気と今日の予定 */
-.dash { font-size:var(--fs); grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); grid-template-areas:"tasks weather" "tasks agenda"; gap:var(--gap) }
-.dash-lists { grid-area:tasks; display:flex; flex-direction:column; gap:var(--gap); min-width:0; min-height:0 }
-.dash-lists .panel.folded { align-self:stretch; flex:none }
-.p-tasks { flex:1 }
-.p-home-shop { flex:none; max-height:40% }
+/* 上段はタスク2枚、下段は予定・買い物・天気 */
+.dash { font-size:var(--fs); grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:minmax(0,1.2fr) minmax(0,1fr); grid-template-areas:"tasks tasks tasks" "agenda shopping weather"; gap:var(--gap) }
+.dash-lists { grid-area:tasks; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:var(--gap); min-width:0; min-height:0 }
+.p-home-shop { grid-area:shopping }
+#later-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
+@media (aspect-ratio > 5/4) {
+  .dash:has(.p-home-shop[hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"tasks tasks" "agenda weather" }
+  .dash:has(.p-tasks.folded):has(.p-tasks-later.folded) { grid-template-rows:auto minmax(0,1fr) }
+  .dash-lists:has(.p-tasks.folded):has(.p-tasks-later.folded) { grid-template-rows:auto }
+  .dash:not(:has(> .panel:not(.folded, [hidden]))) { grid-template-rows:minmax(0,1fr) auto }
+  #weather { overflow-y:auto; scrollbar-width:thin }
+  .wx-hours { margin-top:1em; padding-top:1em }
+}
 #home-shop-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
 .p-weather { grid-area:weather }
 .p-agenda { grid-area:agenda }
@@ -186,6 +193,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 :root { view-transition-name:none }
 .p-home-shop { view-transition-name:shopping }
 .p-tasks { view-transition-name:tasks }
+.p-tasks-later { view-transition-name:later }
 .p-weather { view-transition-name:weather }
 .p-agenda { view-transition-name:agenda }
 ::view-transition { pointer-events:none }
@@ -209,6 +217,15 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task::before, .plant::before { content:""; flex:none; width:1.125em; height:1.125em; border:1.5px solid var(--ring); border-radius:50%; transition:background-color 200ms var(--ease), border-color 200ms var(--ease), transform 160ms var(--ease) }
 .task:active::before, .plant:active::before { transform:scale(.92) }
 .task-text { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* チェックと期限は名前の行に揃え、条件メモだけを次の行に置く */
+.task.has-memo { display:grid; grid-template-columns:auto minmax(0,1fr) auto; row-gap:.125em }
+.task.has-memo::before, .task.has-memo.checking::after { grid-area:1 / 1; justify-self:center }
+.task.has-memo.checking::after { position:static; margin:0 }
+.task-copy { display:flex; align-items:center; gap:1em; min-width:0 }
+.task-memo { grid-column:2 / -1; font-size:.85em; line-height:1.5; color:#737373; overflow-wrap:anywhere }
+@media (prefers-color-scheme:dark) {
+  .task-memo { color:#828282 }
+}
 /* 担当（夫・妻）: 名前のすぐ右に小さな札。期限は右端に寄せる */
 .task-who { flex:none; margin-left:-.25em }
 .task-who .who-sq { display:block; transform:translateY(-.06em) } /* 字の並びの中に置くと下がるので、行の真ん中にそろえる（行は align-items:center）。人の形は下が重いので、さらに少し上げて字の真ん中に合わせる */
@@ -224,6 +241,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task-due { margin-left:auto }
 /* 子タスク: 親の下に、少し小さく字下げして出す（丸やチェックも字に合わせて小さくなる） */
 .task.child { margin-left:2em; font-size:.875em; padding:.35em 0 }
+.dash-lists .panel.drop { box-shadow:inset 0 0 0 2px var(--accent) }
+.dash-lists .panel.drop .p-title { color:var(--accent) }
+.stage-empty { color:var(--muted); font-size:.875em; line-height:1.6; padding:.5em 0 }
+body.dragging .stage-empty { display:none }
 .task.checking .task-who { opacity:.5 }
 /* 担当のドラッグ: 長押しの印やメニューを出さない。持ち上げた行は浮いた札にして指に付いてくる。元の行は薄く残す */
 /* 指を置く欄ごと（行のあいだのすき間・欄の見出しも含む）と、持ち上げた札、持ち上げているあいだの画面全体で、文字を選ばない（スマホの長押しで文字が選ばれ、コピーのメニューが出ないように） */
@@ -393,12 +414,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:stretch } /* タブの帯を、下のカードと同じ左右の端までのばす */
   .tabs button { flex:1; display:flex; justify-content:center; align-items:center }
   /* スマホなど: 今日の予定 → 買い物 → タスク → 天気 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
-  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "weather";
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "shopping" "weather";
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
   .dash::-webkit-scrollbar { display:none }
   .dash .panel { overflow:visible }
-  .dash-lists { display:grid; grid-auto-rows:max-content }
-  .p-home-shop { max-height:none }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "tasks" "weather" }
+  .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
   .p-agenda { max-height:30vh; overflow:hidden }
   :root { --inset:calc(var(--fs) * 1.25) } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
   .panel { padding:1.25em var(--inset) }
@@ -523,22 +544,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
     <div class="dash-lists">
-      <section class="panel p-home-shop" aria-labelledby="h-home-shop" hidden>
-        <h2 class="p-title" id="h-home-shop"><button type="button" class="p-fold" id="fold-home-shop" aria-expanded="true" aria-controls="home-shop-list">買い物</button><button type="button" class="p-add" id="home-shop-add" aria-label="買い物を追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
-        <ul class="p-list" id="home-shop-list"></ul>
-      </section>
       <section class="panel p-tasks" aria-labelledby="h-tasks">
-        <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">タスク</button><span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="タスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+        <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><span class="p-count" id="task-count"></span><button type="button" class="p-add" id="task-add" aria-label="いまやるにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
         <ul class="p-list" id="task-list"></ul>
       </section>
+      <section class="panel p-tasks-later" aria-labelledby="h-later">
+        <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><span class="p-count" id="later-count"></span><button type="button" class="p-add" id="later-add" aria-label="これからにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+        <ul class="p-list" id="later-list"></ul>
+      </section>
     </div>
-    <section class="panel p-weather" aria-labelledby="h-weather">
-      <h2 class="p-title" id="h-weather"><button type="button" class="p-fold" id="fold-weather" aria-expanded="true" aria-controls="weather">天気</button></h2>
-      <div id="weather"></div>
-    </section>
     <section class="panel p-agenda" aria-labelledby="h-agenda">
       <h2 class="p-title" id="h-agenda"><button type="button" class="p-fold" id="fold-agenda" aria-expanded="true" aria-controls="day-list">今日の予定</button></h2>
       <ul class="p-list" id="day-list"></ul>
+    </section>
+    <section class="panel p-home-shop" aria-labelledby="h-home-shop" hidden>
+      <h2 class="p-title" id="h-home-shop"><button type="button" class="p-fold" id="fold-home-shop" aria-expanded="true" aria-controls="home-shop-list">買い物</button><button type="button" class="p-add" id="home-shop-add" aria-label="買い物を追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+      <ul class="p-list" id="home-shop-list"></ul>
+    </section>
+    <section class="panel p-weather" aria-labelledby="h-weather">
+      <h2 class="p-title" id="h-weather"><button type="button" class="p-fold" id="fold-weather" aria-expanded="true" aria-controls="weather">天気</button></h2>
+      <div id="weather"></div>
     </section>
   </div>
 
@@ -868,14 +893,15 @@ function md(t){ var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate
 function renderTasks(now){
   if (drag || settling) return; // 持ち上げているあいだは描き直さない（終えたら描き直す）
   var list = $('#task-list'), slist = $('#shop-list'), homeShop = $('#home-shop-list');
-  var lists = [list, slist, homeShop], keep = lists.map(function(l){ return l.scrollTop; });
+  var laterList = $('#later-list'), lists = [list, laterList, slist, homeShop], keep = lists.map(function(l){ return l.scrollTop; });
   homeShop.textContent = '';
   homeShop.parentNode.hidden = true;
-  list.textContent = ''; slist.textContent = ''; $('#task-count').textContent = '';
-  function both(cls, t){ addLi(list, cls, t); addLi(slist, cls, t); }
-  if (taskMsg) both('task-msg', taskMsg);
+  list.textContent = laterList.textContent = slist.textContent = '';
+  $('#task-count').textContent = $('#later-count').textContent = '';
+  function message(cls, t){ addLi(list, cls, t); addLi(laterList, cls, t); addLi(slist, cls, t); }
+  if (taskMsg) message('task-msg', taskMsg);
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
-  $('#task-add').hidden = $('#home-shop-add').hidden = $('#shop-add').hidden = !!(why || tasks.error);
+  $('#task-add').hidden = $('#later-add').hidden = $('#home-shop-add').hidden = $('#shop-add').hidden = !!(why || tasks.error);
   function done(){
     lists.forEach(function(l, i){
       if (l !== homeShop) fitTasks(l);
@@ -883,8 +909,8 @@ function renderTasks(now){
       if (focusKey && l.offsetParent){ var f = l.querySelector('[data-key="' + cssEsc(focusKey) + '"]'); if (f){ f.focus({ preventScroll:true }); showRow(f); } }
     });
   }
-  if (why){ both('msg-line', why); return done(); }
-  if (tasks.error){ both('msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
+  if (why){ message('msg-line', why); return done(); }
+  if (tasks.error){ message('msg-line', TASK_ERR[tasks.error.code] || 'タスクを読み込めません'); return done(); }
   var items = taskView = viewItems(); // 動かしてまだ書いていない担当・並びも当てたもの
   var today = dayStart(now), byLine = {}, kidsOf = {};
   items.forEach(function(it){ byLine[it.line] = it; if (it.parent != null) (kidsOf[it.parent] = kidsOf[it.parent] || []).push(it); });
@@ -902,9 +928,13 @@ function renderTasks(now){
   function isShop(it){ return topOf(it).group === '買い物'; }
   function secOf(it){ return whoOf(topOf(it)); }
   // やることは、担当なし（ふたり）→ 妻（ママ）→ 夫（パパ）の順に分ける。子は親の欄。買い物は担当で分けない
-  var secs = {}, todoN = 0, shop = [];
+  var secs = {}, todoN = 0, shop = [], later = [];
   WHO_ORDER.forEach(function(w){ secs[w] = []; });
-  items.forEach(function(it){ if (isShop(it)) shop.push(it); else { secs[secOf(it)].push(it); todoN++; } });
+  items.forEach(function(it){
+    if (isShop(it)) shop.push(it);
+    else if (topOf(it).later) later.push(it);
+    else { secs[secOf(it)].push(it); todoN++; }
+  });
   // 欄の中は、期限のあるタスクを期限の近い順に上へ（同じ日はファイルの順）、期限のないタスクはその下にファイルの順で。子は親と一緒に動く
   WHO_ORDER.forEach(function(w){ secs[w] = byDue(secs[w]); });
   function byDue(list){
@@ -926,13 +956,17 @@ function renderTasks(now){
   draw(slist, shop, null);
   draw(homeShop, shop, null);
   homeShop.parentNode.hidden = !homeShop.childElementCount;
-  if (!todoN) addLi(list, 'msg-line', 'やることはありません');
+  $('#task-count').textContent = todoN+'件';
+  $('#later-count').textContent = later.length+'件';
+  if (!todoN) addLi(list, 'stage-empty', 'ここにタスクをドラッグして移動');
   // 担当の欄ごとに、頭にピクトグラムの見出し。空の欄の見出しはふだんは畳んでおき、ドラッグしているあいだだけ開いて落とせるようにする
   WHO_ORDER.forEach(function(w){
     var h = whoHead(list, w);
     if (!secs[w].length) h.classList.add('empty');
     draw(list, secs[w], w);
   });
+  if (!later.length) addLi(laterList, 'stage-empty', 'ここにタスクをドラッグして移動');
+  draw(laterList, byDue(later), '');
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
   done();
 
@@ -954,11 +988,19 @@ function renderTasks(now){
       // 欄の担当と違う人の子（担当なしの欄なら担当のある子）には、名前の右にピクトグラム（買い物には出さない）
       var who = par ? it.who : whoOf(it); // 親は、動かしてまだ書いていない担当も含めて見る
       if (sec != null && who && who !== sec) el.insertBefore(whoIcon(who, 'task-who'), el.firstChild.nextSibling);
+      if (it.memo){
+        el.classList.add('has-memo');
+        var copy = document.createElement('span'), memo = document.createElement('span');
+        copy.className = 'task-copy'; memo.className = 'task-memo'; memo.textContent = it.memo;
+        copy.appendChild(el.firstChild);
+        if (el.firstChild && el.firstChild.classList.contains('task-who')) copy.appendChild(el.firstChild);
+        el.insertBefore(copy, el.firstChild); el.appendChild(memo);
+      }
       el.setAttribute('data-key', key);
       if (it.due) el.setAttribute('data-due', it.due);
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', (par ? par.text + 'の中の ' : '') + it.text + (who ? '（担当 ' + WHO_NAME[who] + '）' : '') + (dueSay && !p ? '（' + dueSay + '）' : '') +
+      el.setAttribute('aria-label', (par ? par.text + 'の中の ' : '') + it.text + (it.memo ? '（条件 '+it.memo+'）' : '') + (who ? '（担当 ' + WHO_NAME[who] + '）' : '') + (dueSay && !p ? '（' + dueSay + '）' : '') +
         (p ? '（完了にします。もう一度押すと取り消し）' : kids ? '（押すと、中のタスクもまとめて完了）' : '（押すと完了）'));
     });
   }
@@ -1067,7 +1109,7 @@ function commitTask(key){
     .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
 }
 function pressTask(key){ if (key) toggleTask(key); }
-['#task-list', '#home-shop-list', '#shop-list'].forEach(function(sel){
+['#task-list', '#later-list', '#home-shop-list', '#shop-list'].forEach(function(sel){
   var box = $(sel);
   box.addEventListener('click', function(e){
     if (Date.now() - dragEnded < 500) return; // ドラッグを終えたときの「押した」は、完了にしない
@@ -1079,7 +1121,7 @@ function pressTask(key){ if (key) toggleTask(key); }
     if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); pressTask(li.getAttribute('data-key')); }
   });
   box.addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; if (li) showRow(li); });
-  box.addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list, #home-shop-list, #shop-list')) focusKey = ''; }, 0); });
+  box.addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list, #later-list, #home-shop-list, #shop-list')) focusKey = ''; }, 0); });
 });
 // スクロールできるときに、フォーカスした行が欄の中に見えるようにする
 function showRow(li){
@@ -1114,7 +1156,7 @@ function viewItems(){
     if (i < 0) return;
     var block = items.splice(i, blockLen(i)), c = {};
     for (var k in block[0]) c[k] = block[0][k];
-    c.who = op.who || null; block[0] = c;
+    c.who = op.who || null; c.later = op.later; block[0] = c;
     var at = i, mark = op.before != null ? op.before : op.after;
     if (mark != null){
       var j = topAt(function(x){ return x.text === mark; });
@@ -1124,7 +1166,7 @@ function viewItems(){
   });
   return items;
 }
-$('#task-list').addEventListener('pointerdown', function(e){
+$('.dash-lists').addEventListener('pointerdown', function(e){
   if (drag || settling || (e.pointerType === 'mouse' && e.button !== 0)) return;
   var li = e.target.closest && e.target.closest('.task');
   if (!li || !canDrag(taskByKey(li.getAttribute('data-key')))) return;
@@ -1171,23 +1213,34 @@ function startDrag(x, y){
   var hole = document.createElement('li'); hole.className = 'drag-hole'; hole.style.height = h + 'px';
   li.parentNode.insertBefore(hole, li);
   rows.forEach(function(row){ row.classList.add('drag-away'); });
-  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', from:whoOf(it), to:whoOf(it), ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
+  var section = it.later ? 'later' : whoOf(it);
+  // すき間がカードを移っても、指の下で移動先がずれないよう高さを保つ。
+  ['.p-tasks','.p-tasks-later'].forEach(function(sel){
+    var panel = $(sel);
+    panel.style.height = panel.getBoundingClientRect().height+'px';
+  });
+  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
   markHead();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
   moveDrag(x, y);
 }
 function moveDrag(x, y){
-  var list = $('#task-list');
+  var stacked = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
+  var dest = $('.p-tasks-later').getBoundingClientRect();
+  var later = stacked ? y >= dest.top : x >= dest.left;
+  var list = later ? $('#later-list') : $('#task-list');
   drag.ghost.style.transform = 'translate(' + Math.round(x - drag.dx) + 'px,' + Math.round(y - drag.dy) + 'px)';
   // 欄: 指の高さより上にある、いちばん下の見出し。
   // 場所: 期限のあるタスクは、その欄の期限の順の位置（指の高さによらない）。
   // 期限のないタスクは、その欄の期限のないタスクのうち、指が上半分より上にある最初のタスクの前（なければ欄の最後）
-  var heads = list.querySelectorAll('.who-head[data-who]'), to = heads.length ? heads[0].getAttribute('data-who') : drag.from, head = heads[0];
-  for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y){ to = heads[i].getAttribute('data-who'); head = heads[i]; }
+  var heads = list.querySelectorAll('[data-who]'), to = later ? 'later' : drag.who, head = heads[WHO_ORDER.indexOf(to)];
+  if (!later && list.offsetParent && y >= list.getBoundingClientRect().top){
+    for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y){ to = heads[i].getAttribute('data-who'); head = heads[i]; }
+  }
   var ref = null;
-  for (var n = head && head.nextElementSibling; n; n = n.nextElementSibling){
-    if (n.classList.contains('who-head')){ ref = n; break; }
+  for (var n = later ? list.firstElementChild : head.nextElementSibling; n; n = n.nextElementSibling){
+    if (n.hasAttribute('data-who')){ ref = n; break; }
     if (!n.classList.contains('task') || n.classList.contains('child') || n.classList.contains('drag-away')) continue;
     var due = n.getAttribute('data-due') || '';
     if (drag.due){
@@ -1203,19 +1256,25 @@ function moveDrag(x, y){
     drag.to = to; drag.ref = ref; moveHole(ref);
     if (sec) markHead();
   }
-  // 欄がスクロールできるときは、上下の端に近づけると流す
-  if (list.classList.contains('scroll')){
-    var lb = list.getBoundingClientRect();
-    if (y < lb.top + 40) list.scrollTop -= 12; else if (y > lb.bottom - 40) list.scrollTop += 12;
-  }
+  // 縦長の画面では一覧ではなくダッシュボード全体がスクロールする。
+  cancelAnimationFrame(drag.scrollFrame);
+  var scroller = stacked ? $('#v-dash') : list;
+  var lb = scroller.getBoundingClientRect(), edge = y < lb.top + 40 ? -1 : y > lb.bottom - 40 ? 1 : 0;
+  if (edge) drag.scrollFrame = requestAnimationFrame(function(){
+    var before = scroller.scrollTop;
+    scroller.scrollTop += edge * 8;
+    if (drag && scroller.scrollTop !== before) moveDrag(x, y);
+  });
 }
 function markHead(){
-  var heads = $('#task-list').querySelectorAll('.who-head');
+  $('.p-tasks').classList.toggle('drop', drag.to !== 'later');
+  $('.p-tasks-later').classList.toggle('drop', drag.to === 'later');
+  var heads = $('#task-list').querySelectorAll('[data-who]');
   for (var j = 0; j < heads.length; j++) heads[j].classList.toggle('drop', heads[j].getAttribute('data-who') === drag.to);
 }
 // すき間を ref の前（null なら最後）へ移す。新しいすき間は開き、古いすき間は閉じる
 function moveHole(ref){
-  var list = $('#task-list'), old = drag.hole, hole = document.createElement('li');
+  var list = drag.to === 'later' ? $('#later-list') : $('#task-list'), old = drag.hole, hole = document.createElement('li');
   hole.className = 'drag-hole'; hole.style.height = '0px';
   list.insertBefore(hole, ref);
   hole.getBoundingClientRect(); // 0 の高さを一度描いてから開く
@@ -1226,7 +1285,7 @@ function moveHole(ref){
 }
 // すき間の場所を、すぐ下のタスクの前（before）か、すぐ上のタスクの後ろ（after）として書く。欄が空なら場所は変えない
 function holeOp(d){
-  var op = { key:d.key, line:d.line, text:d.text, who:d.to };
+  var op = { key:d.key, line:d.line, text:d.text, who:d.to === 'later' ? d.who : d.to, later:d.to === 'later' };
   if (d.due) return op; // 期限のあるタスクは期限の順に並ぶので、場所は変えない
   function skip(n){ return n && (n.classList.contains('drag-away') || n.classList.contains('drag-hole')); }
   var n = d.hole.nextElementSibling;
@@ -1239,18 +1298,22 @@ function holeOp(d){
 }
 // 落とす（ok）か、取りやめる。札をすき間の位置へ動かして収めてから、描き直す
 function endDrag(ok){
+  cancelAnimationFrame(drag.scrollFrame);
   var d = drag, back = !ok && (d.to !== d.from || d.ref !== d.ref0);
   if (back){ d.to = d.from; d.ref = d.ref0; moveHole(d.ref0); }
   var op = ok ? holeOp(d) : null;
   drag = null; settling = true; dragEnded = Date.now();
   setTimeout(function(){
-    var r = d.hole.getBoundingClientRect();
+    var r = (d.hole.offsetParent ? d.hole : d.hole.closest('.panel')).getBoundingClientRect();
     d.ghost.classList.add('settle');
     d.ghost.style.transform = 'translate(' + Math.round(r.left - d.pad) + 'px,' + Math.round(r.top) + 'px)';
     setTimeout(function(){
       settling = false;
       if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
       document.body.classList.remove('dragging');
+      ['.p-tasks','.p-tasks-later'].forEach(function(sel){
+        $(sel).style.height = ''; $(sel).classList.remove('drop');
+      });
       if (op) addOp(op); else render();
     }, MOVE_MS);
   }, back ? 30 : 0);
@@ -1266,14 +1329,14 @@ function addOp(op){
 function sameAsFile(){
   var a = (tasks && tasks.items) || [], b = viewItems();
   if (a.length !== b.length) return false;
-  for (var i = 0; i < a.length; i++) if (a[i].line !== b[i].line || (a[i].who || '') !== (b[i].who || '')) return false;
+  for (var i = 0; i < a.length; i++) if (a[i].line !== b[i].line || (a[i].who || '') !== (b[i].who || '') || !!a[i].later !== !!b[i].later) return false;
   return true;
 }
 function flushWho(leaving){
   clearTimeout(whoTimer); whoTimer = null;
   if (!moveOps.length || isDemo || (sentOps.length && !leaving)) return;
   var ops = moveOps;
-  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; return c; });
+  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who, later:o.later }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; return c; });
   var req = fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual', keepalive:!!leaving,
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'who', changes:changes }) });
   if (leaving) return;
@@ -1398,19 +1461,21 @@ function openAdd(e){
   addFrom = e.currentTarget;
   $('#add-text').value = ''; $('#add-due').value = ''; $('#add-msg').textContent = '';
   syncDateButton($('#add-due'));
-  $('#add-box h2').textContent = addFrom.id !== 'task-add' ? '買うものを追加' : 'タスクを追加';
+  $('#add-box h2').textContent = addFrom.id === 'later-add' ? '「これから」に追加' : addFrom.id === 'task-add' ? '「いまやる」に追加' : '買うものを追加';
   $('#add-box').hidden = false; gear.classList.remove('show');
   setTimeout(function(){ $('#add-text').focus(); }, 50);
 }
 function closeAdd(){ if (adding) return; $('#add-box').hidden = true; var b = addFrom || $('#task-add'); if (!b.hidden) b.focus(); }
 $('#task-add').addEventListener('click', openAdd);
+$('#later-add').addEventListener('click', openAdd);
 $('#shop-add').addEventListener('click', openAdd);
 $('#home-shop-add').addEventListener('click', openAdd);
 $('#add-cancel').addEventListener('click', closeAdd);
 $('#add-form').addEventListener('submit', function(e){
   e.preventDefault();
   if (adding) return;
-  var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), group = addFrom && addFrom.id !== 'task-add' ? '買い物' : '', due = $('#add-due').value;
+  var later = addFrom === $('#later-add'), group = later || addFrom === $('#task-add') ? '' : '買い物';
+  var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), due = $('#add-due').value;
   var msg = $('#add-msg');
   if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
   function done(err){
@@ -1424,11 +1489,11 @@ $('#add-form').addEventListener('submit', function(e){
     for (var i = 0; i < items.length; i++) if ((items[i].group === '買い物') === (group === '買い物')) at = i + 1;
     if (items.some(function(x){ return x.text === text; })) return done(ADD_ERR.duplicate);
     var w = / (夫|妻)$/.exec(text);
-    items.splice(at, 0, { text:w ? text.slice(0, w.index) : text, who:w ? w[1] : null, due:due || null, group:group, line:1000 + items.length, sub:[] });
+    items.splice(at, 0, { text:w ? text.slice(0, w.index) : text, who:w ? w[1] : null, due:due || null, group:group, later:later, line:1000 + items.length, sub:[] });
     return done('');
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'add', text:text, group:group, due:due || null }) })
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'add', text:text, group:group, due:due || null, later:later }) })
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
@@ -2019,6 +2084,7 @@ function demoTasks(){
   }
   return { done:3, items:flat(byGroup([
     { text:'乳児医療証を受け取る', due:ymd(-1), group:'手続き' },
+    { text:'保育園の書類をマイページに出す', memo:'子のマイナンバーカードができたら', later:true, due:null, group:'手続き' },
     { text:'出生届を出す', due:ymd(0), group:'手続き', who:'夫' },
     { text:'児童手当の申請', due:ymd(1), group:'手続き', kids:[{ text:'マイナンバーカードを用意' }, { text:'口座の控えを用意', who:'妻' }] },
     { text:'1か月健診の予約', due:ymd(5), group:'手続き', who:'妻' },

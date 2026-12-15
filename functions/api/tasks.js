@@ -25,7 +25,7 @@
 // 使う環境変数は /api/data と同じ（TASKS_GITHUB_*）。TASKS_GITHUB_TOKEN には、対象のリポジトリの
 // Contents を「Read and write」にしたトークンが必要。
 
-import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, rememberTasks } from './data.js';
+import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, splitTaskMemo, LATER_PREFIX, rememberTasks } from './data.js';
 
 const TASK_LINE = /^(\s*[-*+]\s+\[) (\]\s+.*)$/;
 const ANY_TASK = /^\s*[-*+]\s+\[[ xX]\]\s+/;
@@ -54,6 +54,7 @@ export async function onRequestPost({ request, env }) {
   } else if (body && body.action === 'who') {
     const list = Array.isArray(body.changes) ? body.changes : [body];
     const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0 ||
+      (c.later !== undefined && typeof c.later !== 'boolean') ||
       (c.before != null && typeof c.before !== 'string') || (c.after != null && typeof c.after !== 'string') || (c.before != null && c.after != null);
     if (!list.length || list.length > 30 || list.some(bad)) return json({ error: { code: 'bad_request' } }, 400);
     change = setWhoMany(list);
@@ -141,17 +142,21 @@ export function markDone(line, text, under) {
 const OPEN_LINE = /^([-*+]\s+\[ \]\s+)(.*)$/;
 const DUE_IN = /(?:📅|期限[:：]?|due[:：]?)?\s*\d{4}-\d{2}-\d{2}/i;
 const WHO_END = / (夫|妻)[ \t]*$/;
-export function setWho(line, text, who) {
+export function setWho(line, text, who, later) {
   return (lines, before) => {
     const item = findItem(before, line, text, '');
     if (!item || item.parent != null) return { error: { code: 'conflict' } };
     if (item.group === '買い物') return { error: { code: 'bad_request' } };
-    if ((item.who || '') === who) return { unchanged: true };
+    const nextLater = later === undefined ? !!item.later : later;
+    const sameWho = (item.who || '') === who;
+    if (sameWho && !!item.later === nextLater) return { unchanged: true };
     const m = OPEN_LINE.exec(lines[item.line] || ''); // 字下げなしの「まだ」の行だけ
     if (!m) return { error: { code: 'conflict' } };
-    const body = m[2], d = DUE_IN.exec(body), add = who ? ' ' + who : '';
+    const { body, suffix } = splitTaskMemo(item.later ? m[2].slice(LATER_PREFIX.length) : m[2]);
+    const d = DUE_IN.exec(body), add = who ? ' ' + who : '';
     let next;
-    if (d) {
+    if (sameWho) next = body;
+    else if (d) {
       // 「名前 夫 📅 日付」でも「名前 📅 日付 夫」でも、担当は名前のすぐ後ろ（期限の前）に置き直す
       const pre = body.slice(0, d.index).replace(WHO_END, '').replace(/[ \t]+$/, '');
       const post = body.slice(d.index + d[0].length).replace(WHO_END, '');
@@ -160,10 +165,12 @@ export function setWho(line, text, who) {
     } else {
       next = body.replace(WHO_END, '').replace(/[ \t]+$/, '') + add;
     }
-    // 書き換えた行をボードが読むと、名前と期限は同じで、担当だけが変わっているか確かめる
+    next = (nextLater ? LATER_PREFIX : '') + next + suffix;
+    // 名前・期限・条件メモを保ったまま、担当と分類が反映されたか確かめる
     const back = parseTasks('## ' + item.group + '\n' + m[1] + next).items[0];
-    if (!back || back.text !== item.text || back.due !== item.due || (back.who || '') !== who) return { error: { code: 'conflict' } };
+    if (!back || back.text !== item.text || back.due !== item.due || back.memo !== item.memo || !!back.later !== nextLater || (back.who || '') !== who) return { error: { code: 'conflict' } };
     lines[item.line] = m[1] + next;
+    if (!!item.later !== nextLater) return { message: 'タスク: ' + text.slice(0, 60) + ' を「' + (nextLater ? 'これから' : 'いまやる') + '」に移動', stageChanged: true };
     return { message: 'タスク: ' + text.slice(0, 60) + ' の担当を' + (who ? who + 'に' : '外す') + '（ボードから）' };
   };
 }
@@ -172,12 +179,13 @@ export function setWho(line, text, who) {
 export function setWhoMany(list) {
   return (lines) => {
     const changed = [];
-    let message = '', moved = false;
+    let message = '', moved = false, stageChanged = false;
     const original = lines.slice();
     for (const c of list) {
       // 前の変更で行がずれるので、1つごとに読み直す（見つけるのは名前で）
-      const r = setWho(c.line, c.text, c.who)(lines, parseTasks(lines.join('\n')));
+      const r = setWho(c.line, c.text, c.who, c.later)(lines, parseTasks(lines.join('\n')));
       if (r.error) return r;
+      if (r.stageChanged) stageChanged = true;
       if (!r.unchanged) { changed.push(c); message = r.message; }
       if (c.before != null || c.after != null) {
         const m = moveTask(lines, c);
@@ -187,7 +195,9 @@ export function setWhoMany(list) {
     }
     if (lines.join('\n') === original.join('\n')) return { unchanged: true };
     const whoList = changed.map((c) => c.text.slice(0, 30) + '→' + (c.who || 'なし')).join('、');
-    if (moved) message = 'タスク: 並べ替え（ボードから）' + (changed.length ? ': ' + whoList : '');
+    if (stageChanged && changed.length > 1) message = 'タスク: 分類と並びを変更（ボードから）';
+    else if (stageChanged) return { message };
+    else if (moved) message = 'タスク: 並べ替え（ボードから）' + (changed.length ? ': ' + whoList : '');
     else if (changed.length > 1) message = 'タスク: 担当を変える（ボードから）: ' + whoList;
     return { message };
   };
@@ -233,7 +243,8 @@ export function checkAdd(body) {
     if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return { error: { code: 'bad_due' } };
     due = body.due;
   }
-  const line = '- [ ] ' + text + (due ? ' 📅 ' + due : '');
+  if ((body.later !== undefined && typeof body.later !== 'boolean') || (body.later && group)) return { error: { code: 'bad_request' } };
+  const line = '- [ ] ' + (body.later ? LATER_PREFIX : '') + text + (due ? ' 📅 ' + due : '');
   // 足した行をボードが読むと同じ文字・同じ期限になるか（記号や日付が入っていると変わる）
   // 末尾の「 夫」「 妻」は担当として読まれるので、名前＋担当で比べる
   const back = parseTasks((group ? '## ' + group + '\n' : '') + line).items[0];
