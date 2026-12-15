@@ -42,9 +42,9 @@ export async function onRequestGet({ request, env }) {
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
-  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env)]);
+  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz))]);
   const birthday = gitBirthday || (/^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null);
-  return json({ piyolog, calendar, tasks, plants, cats, food, weather, birthday, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, calendar, tasks, plants, cats, food, weather, birthday, daily, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -69,17 +69,57 @@ async function getBirthday(env) {
   if (!path || path.split('/').some((p) => !p || p === '..')) return null;
   const hit = memo.birthday;
   if (hit && Date.now() - hit.at < BIRTHDAY_TTL) return hit.value;
-  const headers = { 'user-agent': 'ikuji-board', 'x-github-api-version': '2022-11-28', accept: 'application/vnd.github.raw+json' };
-  const token = (env.BIRTHDAY_GITHUB_TOKEN || '').trim();
-  if (token) headers.authorization = 'Bearer ' + token;
   let value = null;
   try {
-    const res = await fetch('https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/'), { headers });
-    if (res.ok) value = parseBirthday(await res.text());
+    const body = await familyFile(env, repo, path);
+    if (body) value = parseBirthday(body);
   } catch (e) { /* 読めなければ BIRTHDAY を使う */ }
   memo.birthday = { at: Date.now(), value };
   return value;
 }
+async function familyFile(env, repo, path) {
+  const headers = { 'user-agent': 'ikuji-board', 'x-github-api-version': '2022-11-28', accept: 'application/vnd.github.raw+json' };
+  const token = (env.BIRTHDAY_GITHUB_TOKEN || '').trim();
+  if (token) headers.authorization = 'Bearer ' + token;
+  const res = await fetch('https://api.github.com/repos/' + repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/'), { headers });
+  return res.ok ? res.text() : null;
+}
+
+export function parseDaily(body) {
+  const rows = [];
+  for (const line of body.split('\n')) {
+    const [, date, , feeds, sleep, , pee, poop] = line.split('|').map(x => x.trim());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d+$/.test(pee) || !/^\d+$/.test(poop)) continue;
+    const formula = feeds.match(/(?:^|、)ミルク\s+(\d+)(?:（(\d+)ml）)?/);
+    const breast = feeds.match(/(?:^|、)母乳\s+(\d+)/);
+    const expressed = feeds.match(/(?:^|、)搾母乳\s+(\d+)(?:（(\d+)ml）)?/);
+    const duration = sleep.match(/^(\d+)時間(\d+)分/);
+    rows.push({ date, ml: Number(formula?.[2] || 0), formula: Number(formula?.[1] || 0),
+      breast: Number(breast?.[1] || 0), expressed: Number(expressed?.[1] || 0), expressedMl: Number(expressed?.[2] || 0),
+      sleep: duration ? Number(duration[1]) * 60 + Number(duration[2]) : null,
+      pee: Number(pee), poop: Number(poop) });
+  }
+  return rows;
+}
+
+export async function getDaily(env, today) {
+  const repo = (env.BIRTHDAY_GITHUB_REPO || '').trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return [];
+  const first = new Date(Date.parse(today) - 6 * DAY).toISOString().slice(0, 10);
+  const key = repo + today;
+  if (memo.daily?.key === key && Date.now() - memo.daily.at < 10 * 60000) return memo.daily.rows;
+  const months = [...new Set([first.slice(0, 7), today.slice(0, 7)])];
+  const files = await Promise.all(months.map(async month => {
+    try {
+      const body = await familyFile(env, repo, 'piyolog/daily/' + month + '.md');
+      return body ? parseDaily(body) : [];
+    } catch { return []; }
+  }));
+  const rows = files.flat().filter(row => row.date >= first && row.date <= today);
+  memo.daily = { key, at: Date.now(), rows };
+  return rows;
+}
+
 export function parseBirthday(text) {
   for (const line of splitLines(text)) {
     if (line.indexOf('生年月日') < 0) continue;

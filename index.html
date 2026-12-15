@@ -19,6 +19,9 @@
   --line:rgba(0,0,0,.09); --line-2:rgba(30,30,30,.24); --tick:#909090;
   --well:rgba(255,255,255,.48); --ring:#686868; --success:#16664e;
   --c-feed:#4c9cf0; --c-sleep:#a58cf2; --c-diaper:#37b98c;
+  --c-breast:color-mix(in srgb,var(--c-feed) 62%,#102451);
+  --c-expressed:color-mix(in srgb,var(--c-feed) 55%,white);
+  --c-poop:color-mix(in srgb,var(--c-diaper) 55%,#06362e);
   --accent:#006e70; --bar:var(--tick); --edge:var(--line); --drag:var(--face);
   --warn:#f9a300; --warn-ink:#784800; --over:#ee343b; --over-ink:#a5293e;
   --font:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
@@ -68,9 +71,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
    コロンの点の中心は数字の中心より .11em 低い。そのまま並べると「数字:数字」の間だけ広く、コロンが下がって見えるので、
    数字の枠は .62em、コロンの枠は .31em にして、字と字の間をどこも .12em にそろえ、コロンを .11em 上げる。
    数字とコロンは同じ高さ・同じ行の高さの枠に入れて、ベースラインを合わせる（overflow:hidden の inline-block はベースラインが下端にずれるため） */
-.clock { justify-self:start; display:flex; align-items:stretch; font-weight:400; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); line-height:1.1; color:var(--ink) }
+.clock, .big { font-family:var(--font); font-weight:400; font-variant-numeric:tabular-nums; line-height:1.1 }
+.clock { justify-self:start; display:flex; align-items:stretch; font-size:clamp(32px, min(4.6vw, 7.5vh), 120px); color:var(--ink) }
 .clock .dg, .clock .sep { position:relative; display:block; height:1.1em; overflow:hidden; text-align:center }
-.clock .dg { width:.62em }
+.clock .dg, .big .digit { width:.62em }
 .clock .dg > span { position:absolute; left:-1em; right:-1em; top:0; bottom:0 }
 .clock .dg .in { animation:dg-in 420ms var(--ease) both }
 .clock .dg .out { animation:dg-out 220ms var(--ease) both }
@@ -110,7 +114,55 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .panel { background:var(--face); border:1px solid var(--edge); border-radius:var(--radius) }
 
 /* こどもは目安に応じて2つの欄を移動。円と経過時間は同じ行にまとめる */
-#v-board { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); font-size:var(--fs) }
+
+.daily { grid-column:1/-1; gap:clamp(16px,1em,24px) }
+.care-key { display:flex; flex-wrap:wrap; gap:.45em 1em; font-size:var(--fs-s); color:var(--muted) }
+.care-key span::before, .care-dot::before { content:""; display:inline-block; width:.78em; height:.78em; border-radius:50%; background:var(--dot) }
+.care-key span::before { margin-right:.35em }
+#care-scroll { direction:rtl; overflow-x:auto; scrollbar-width:thin }
+#care-track { direction:ltr; position:relative; min-width:54em; margin:0 1.3em; height:11em; font-size:var(--fs-s); font-variant-numeric:tabular-nums }
+#care-track::after { content:""; position:absolute; inset-block:0 2em; right:0; border-right:2px solid var(--muted); pointer-events:none }
+.care-tick { position:absolute; inset-block:0 2em; border-left:1px solid var(--line) }
+.care-tick span { position:absolute; top:100%; left:0; transform:translateX(-50%); white-space:nowrap; padding-top:.4em; color:var(--muted) }
+.care-start, .care-now { position:absolute; bottom:0; white-space:nowrap }
+.care-start { left:-1.2em; color:var(--muted) }
+.care-now { right:-1.2em; color:var(--ink); font-weight:600 }
+#care-track button { position:absolute; font:inherit; padding:0; border:0; cursor:pointer; color:#252337 }
+.care-dot { display:grid; place-items:center; width:2.4em; height:2.5em; transform:translateX(-50%); background:transparent }
+.care-dot::before { width:1em; height:1em; box-shadow:0 0 0 2px var(--face) }
+.care-band { top:2.55em; height:3.8em; background:var(--c-sleep); border-radius:.65em; overflow:hidden; white-space:nowrap; box-shadow:inset 0 0 0 1px var(--face); container-type:inline-size }
+.care-band.awake { background:color-mix(in srgb,var(--c-sleep) 32%,white) }
+.care-band.inferred { background:color-mix(in srgb,var(--face) 65%,var(--ink)) }
+.care-band span { display:block; font-size:.9em }
+@container (max-width: 6.5em) { .care-band span { display:none } }
+@container (max-width: 2.6em) { .care-band b { display:none } }
+#care-track button:is(:focus-visible,:hover) { outline:2px solid var(--ink); outline-offset:-2px }
+#care-detail { font-size:var(--fs-s); color:var(--muted) }
+#care-detail:empty { display:none }
+@media (max-width:600px) { #care-range { display:none } }
+.daily .p-title { margin:0 }
+.daily small { margin-left:auto; font-size:var(--fs-s); color:var(--muted); font-weight:400 }
+.daily-options { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:4px; border-radius:12px; background:var(--bg) }
+.daily-options button { font:inherit; font-size:var(--fs-s); color:var(--muted); border:0; background:none; border-radius:8px; padding:8px 0; min-height:36px; cursor:pointer }
+.daily-options button[aria-pressed=true] { color:var(--ink); background:var(--face); box-shadow:0 0 0 1px var(--line); font-weight:600 }
+#daily-chart { display:grid; grid-template-columns:repeat(7,1fr); font-size:var(--fs-s); font-variant-numeric:tabular-nums; text-align:center }
+#daily-chart .skeleton-bars { grid-column:1/-1; height:9em }
+.daily-bar { height:clamp(84px,12vh,160px); display:flex; align-items:end; justify-content:center; border-bottom:1px solid var(--line); margin:1.8em 0 8px }
+.daily-bar i { position:relative; width:48%; max-width:3em; border-radius:4px 4px 0 0; background:var(--bar); font-style:normal }
+.daily-bar span { position:absolute; bottom:calc(100% + 4px); left:50%; transform:translateX(-50%); font-weight:500 }
+#daily-feeds { display:grid; grid-template-columns:repeat(7,1fr); gap:.4em 0; font-size:var(--fs-s); text-align:center; font-variant-numeric:tabular-nums }
+#daily-feeds:empty { display:none }
+#daily-feeds strong { grid-column:1/-1; font-weight:500; text-align:left; border-top:1px solid var(--line); padding-top:8px; color:var(--muted) }
+@media (min-width:720px) {
+  #daily-chart:has(+ #daily-feeds:not(:empty)) { padding-left:8em }
+  #daily-feeds { grid-template-columns:8em repeat(7,1fr); gap:0 }
+  #daily-feeds strong { grid-column:1 }
+  #daily-feeds > * { border-top:1px solid var(--line); padding-block:8px }
+}
+.daily-date { color:var(--muted) }
+#v-board { overflow-y:auto; grid-template-rows:100%; grid-auto-rows:max-content; grid-template-columns:minmax(0,1fr); gap:var(--gap); font-size:var(--fs) }
+#v-board { --fs-s:max(12px,calc(var(--fs) * .8)); --muted:color-mix(in srgb,var(--ink) 72%,var(--face)) }
+.kid-overview { display:grid; grid-template-rows:minmax(0,1fr); grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); min-height:0 }
 .kid-list { min-height:0; overflow-y:auto; scrollbar-width:thin }
 .kid-list > .card + * { border-top:1px solid var(--line-2) }
 .kid-list > [hidden] + .card .card-in, .kid-list > [hidden] + .bath { padding-top:.25em }
@@ -120,20 +172,25 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #c-diaper { --c:var(--c-diaper) }
 .disc { flex:none; width:5em; height:5em }
 .txt { flex:1; min-width:0; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:.25em .5em }
+.kid-list .big { grid-column:2; grid-row:1 / 4; align-self:center; justify-self:end }
+.kid-list .txt > :is(.title,.sub,.total) { grid-column:1 }
+.kid-list .total { grid-row:3 }
+#c-feed:has(.note:not(:empty)) .big { grid-row:1 / 5 }
+#c-feed .note { grid-column:1; grid-row:3; display:flex; flex-wrap:wrap; column-gap:.8em }
+#c-feed .note:empty { display:none }
+#c-feed:has(.note:not(:empty)) .total { grid-row:4 }
+#c-feed .note span { white-space:nowrap }
 .title { font-weight:500; line-height:1.5 }
-.big { font-size:1.6em; font-weight:600; white-space:nowrap; line-height:1.2 }
-.big .unit, .big .word { font-size:.625em; font-weight:500 }
-.big .part + .part { margin-left:.2em }
+.big { font-size:1.6em; white-space:nowrap }
+.big .digit { display:inline-block; text-align:center }
+.big .next-label { font-size:.55em; margin-right:.5em; color:var(--muted) }
+.big .sep { display:inline-block; width:.31em; text-align:center; position:relative; top:-.11em }
 .sub, .note, .total { grid-column:1/-1; line-height:1.5; overflow-wrap:anywhere }
 .sub { grid-row:2; color:var(--ink-2) }
 .note, .total, .bath-s { font-size:var(--fs-s); color:var(--muted) }
 .note:empty, .total:empty, .sub:empty { display:none }
 .total b { font-weight:500 }
-.bath { display:flex; align-items:center; gap:.875em; padding:1.1em 0; min-height:44px; color:var(--ink); background:none; width:100%; font:inherit; text-align:left; border:0; cursor:pointer }
-.bath:disabled { cursor:default; opacity:1 }
-.bath:focus-visible { outline-offset:-2px }
-.bath::before { content:""; flex:none; width:1.125em; height:1.125em; border:1.5px solid var(--ring); border-radius:50% }
-.bath.done::before { background:var(--success) center / 75% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 5 5 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); border-color:var(--success) }
+.bath { display:flex; align-items:center; gap:.875em; padding:1.1em 0; color:var(--ink) }
 .bath-t { font-weight:500 }
 .bath-s { display:block; margin-top:.25em; line-height:1.5 }
 .bath-v { margin-left:auto; font-size:var(--fs-s); white-space:nowrap; color:var(--ink-2) }
@@ -436,7 +493,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   :root { --fs:clamp(14px, 4vw, 20px) }
   header { grid-template-columns:auto 1fr }
   .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
-  #v-board { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; align-content:start; overflow-y:auto }
+  #v-board { grid-template-rows:none; align-content:start }
+  .kid-overview { display:contents }
   #v-board .panel, .kid-list { overflow:visible }
   .card-in { gap:.875em }
   .disc { width:3.5em; height:3.5em }
@@ -522,6 +580,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   </header>
 
   <div class="view" id="v-board" role="tabpanel" aria-labelledby="tab-board">
+    <div class="kid-overview">
     <section class="panel" aria-labelledby="h-kid-now">
       <h2 class="p-title" id="h-kid-now">いまやる</h2>
       <div class="kid-list" id="kid-now"><div class="msg-line" id="kid-empty" hidden>いまやることはありません</div></div>
@@ -542,7 +601,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <section class="card" id="c-sleep"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
-        <div class="title"><span class="t">睡眠</span></div>
+        <div class="title"><span class="t">ねんね</span></div>
         <div class="big">—</div>
         <div class="note"></div>
         <div class="sub"></div>
@@ -559,11 +618,29 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
         <div class="total"></div>
       </div>
     </div></section>
-        <button type="button" class="bath" id="bath" aria-pressed="false">
+        <div class="bath" id="bath">
           <span><span class="bath-t">沐浴</span><span class="bath-s" id="bath-s"></span></span>
           <span class="bath-v" id="bath-v">—</span>
-        </button>
+        </div>
       </div>
+    </section>
+    </div>
+    <section class="panel daily">
+      <h2 class="p-title">過去24時間のお世話<small id="care-range"></small></h2>
+      <div class="care-key"></div>
+      <div id="care-scroll"><div id="care-track"></div></div>
+      <div id="care-detail" aria-live="polite"></div>
+    </section>
+    <section class="panel daily">
+      <h2 class="p-title">1日ごとの記録<small id="daily-unit"></small></h2>
+      <div class="daily-options" role="group" aria-label="グラフの項目">
+        <button type="button" data-metric="ml" aria-pressed="true">ミルク</button>
+        <button type="button" data-metric="sleep" aria-pressed="false">ねんね</button>
+        <button type="button" data-metric="poop" aria-pressed="false">うんち</button>
+        <button type="button" data-metric="pee" aria-pressed="false">おしっこ</button>
+      </div>
+      <div id="daily-chart"></div>
+      <div id="daily-feeds"></div>
     </section>
   </div>
 
@@ -743,23 +820,15 @@ function ageDays(s, d){
 /* ---------- 表示用 ---------- */
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
 function hm(t){ var d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); } // 時刻は 09:05 のように2けた
-// 経過時間を「2時間12分前」の形に。数字は大きく、単位は小さく
-function durHTML(ms, suffix){
-  var m = Math.max(0, Math.floor(ms / MIN));
-  if (m === 0) return '<span class="word">たった今</span>';
-  var h = Math.floor(m / 60), r = m % 60, parts = [];
-  if (h) parts.push([h, '時間']);
-  if (r || !h) parts.push([r, '分']);
-  parts[parts.length - 1][1] += suffix;
-  return parts.map(function(p){ return '<span class="part">' + p[0] + '<span class="unit">' + p[1] + '</span></span>'; }).join('');
+function dueTimeHTML(due){
+  return '<span class="next-label">次</span> ' +
+    hm(due).replace(/\d/g, '<span class="digit">$&</span>').replace(':', '<span class="sep">:</span>');
 }
 function mean(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : null; }
 // 直近n件の平均。2件未満なら null
 function recentMean(a, n){ var s = a.slice(Math.max(0, a.length - n)); return s.length >= 2 ? mean(s) : null; }
 
 /* ---------- 記録 → いまの状態 ---------- */
-var FEED_LABEL = { BreastFeeding:'母乳', Formula:'ミルク', ExpressedBreastMilk:'搾母乳' };
-// 量（ml）。フィードに量が入っていて形が分かるときだけ使う
 function mlOf(r){
   var c = [r.value, r.amount, r.volume];
   for (var i = 0; i < c.length; i++){
@@ -769,33 +838,46 @@ function mlOf(r){
   }
   return 0;
 }
-// 前回の授乳（30分以内にまとめた1回）の中身: 「前回 母乳＋ミルク 60ml」
-function feedNote(items){
-  var order = [], ml = {};
-  items.forEach(function(r){
-    if (order.indexOf(r.type) < 0){ order.push(r.type); ml[r.type] = 0; }
-    ml[r.type] += mlOf(r.raw || {});
-  });
-  return '前回 ' + order.map(function(t){ return FEED_LABEL[t] + (ml[t] ? ' ' + Math.round(ml[t]) + 'ml' : ''); }).join('＋');
-}
+// 日付の境界と授乳の時刻は、端末のタイムゾーンによらず日本時間。
+function jstStart(now){ return Math.floor((now + 9 * HOUR) / (24 * HOUR)) * 24 * HOUR - 9 * HOUR; }
 function derive(json, now){
   var recs = json.records.map(function(r){ return { type:r.type, t:Date.parse(r.datetime), raw:r }; })
     .filter(function(r){ return isFinite(r.t) && r.t <= now + 5 * MIN; })
     .sort(function(a, b){ return a.t - b.t; });
   function lastOf(types){ for (var i = recs.length - 1; i >= 0; i--) if (types.indexOf(recs[i].type) >= 0) return recs[i]; return null; }
 
-  // 授乳: 30分以内に続いた授乳は1回にまとめ、その最初の時刻から数える
-  var sess = [];
+  // 今日の回数は記録ごと。30分以内の連続授乳をまとめるのは間隔の推定だけ。
+  var feeds = {}, sess = [], latest = null, midnight = jstStart(now);
+  var formula24 = { n:0, ml:0 };
+  var amounts = [], lastFormulaMl = 0;
+  FEED_TYPES.forEach(function(type){ feeds[type] = { n:0, ml:0 }; });
   recs.forEach(function(r){
-    if (FEED_TYPES.indexOf(r.type) < 0) return;
+    if (!FEED_TYPES.includes(r.type) || r.t > now || r.t < now - 24 * HOUR) return;
+    latest = r;
+    if (r.type === 'Formula'){
+      lastFormulaMl = mlOf(r.raw);
+      formula24.n++;
+      formula24.ml += lastFormulaMl;
+      if (lastFormulaMl > 0) amounts.push(lastFormulaMl);
+    }
+    var row = feeds[r.type];
+
+    if (r.t >= midnight){ row.n++; row.ml += mlOf(r.raw); }
     var l = sess[sess.length - 1];
-    if (l && r.t - l.end <= 30 * MIN){ l.end = r.t; l.items.push(r); } else sess.push({ start:r.t, end:r.t, items:[r] });
+    if (l && r.t - l.end <= 30 * MIN) l.end = r.t;
+    else sess.push({ start:r.t, end:r.t });
   });
   var feedGaps = [];
   for (var i = 1; i < sess.length; i++){ var g = sess[i].start - sess[i - 1].start; if (g >= 45 * MIN && g <= 6 * HOUR) feedGaps.push(g); }
-  var feed = sess.length ? { t:sess[sess.length - 1].start, interval:recentMean(feedGaps, 8) || DEFAULT.feed, note:feedNote(sess[sess.length - 1].items) } : null;
+  var feed = latest ? { t:latest.t, interval:recentMean(feedGaps, 8) || DEFAULT.feed } : null;
+  if (feed && amounts.length){
+    var recent = amounts.slice(-3);
+    feed.note = ['前回 ' + (lastFormulaMl ? Math.round(lastFormulaMl) + 'ml' : '量未記録')];
+    if (recent.length > 1 || !lastFormulaMl){
+      feed.note.push('直近' + recent.length + '回平均 ' + Math.round(mean(recent)) + 'ml');
+    }
+  }
 
-  // 睡眠: 寝る→起きるの組から、ねている長さと起きている長さの「いつも」を出す
   var sleeps = [], open = null;
   recs.forEach(function(r){
     if (r.type === 'Sleep') open = r.t;
@@ -823,22 +905,151 @@ function derive(json, now){
   var diaper = last ? { t:last.t, pee:!!last.Pee, poo:!!last.Poop, interval:recentMean(changeGaps, 6) || DEFAULT.diaper } : null;
 
   // 直近24時間の合計（フィードは24時間分なので、それより前に始まった睡眠は数えられない）
-  var from = now - 24 * HOUR, sleepMs = 0, feedMl = 0;
+  var from = now - 24 * HOUR, sleepMs = 0;
   if (open != null) sleeps.push([open, now]); // いま寝ている分も入れる
   sleeps.forEach(function(s){ var a = Math.max(s[0], from), b = Math.min(s[1], now); if (b > a) sleepMs += b - a; });
-  var feedSess = sess.filter(function(x){ return x.start >= from; });
-  feedSess.forEach(function(x){ x.items.forEach(function(r){ feedMl += mlOf(r.raw || {}); }); });
   var total = {
-    feed: { n:feedSess.length, ml:feedMl },
+    feed: formula24,
     sleep: { ms:sleepMs },
     diaper: { n:changes.filter(function(c){ return c.start >= from; }).length }
   };
 
   // お風呂: 種類の名前に Bath を含む記録（いちばん新しいもの）
   var bath = null;
-  for (var bi = recs.length - 1; bi >= 0; bi--) if (/bath/i.test(recs[bi].type || '')){ bath = { t:recs[bi].t }; break; }
+  for (var bi = recs.length - 1; bi >= 0; bi--) if (recs[bi].t <= now && /bath/i.test(recs[bi].type || '')){ bath = { t:recs[bi].t }; break; }
 
-  return { feed:feed, sleep:sleep, diaper:diaper, total:total, bath:bath };
+  var today = { ml:Math.round(feeds.Formula.ml), formula:feeds.Formula.n, breast:feeds.BreastFeeding.n,
+    expressed:feeds.ExpressedBreastMilk.n, expressedMl:Math.round(feeds.ExpressedBreastMilk.ml), sleep:null, pee:0, poop:0 };
+  recs.forEach(function(r){
+    if (r.t < midnight || r.t > now) return;
+    if (r.type === 'Pee') today.pee++;
+    if (r.type === 'Poop') today.poop++;
+  });
+  var duration = sleeps.reduce(function(sum, s){
+    return sum + Math.max(0, Math.min(now, s[1]) - Math.max(midnight, s[0]));
+  }, 0);
+  if (duration) today.sleep = Math.round(duration / MIN);
+
+  return { feed:feed, sleep:sleep, diaper:diaper, total:total, bath:bath, today:today, recs:recs };
+}
+
+var careKinds = {
+  Formula:['ミルク','var(--c-feed)'], BreastFeeding:['母乳','var(--c-breast)'], ExpressedBreastMilk:['搾母乳','var(--c-expressed)'],
+  Pee:['おしっこ','var(--c-diaper)'], Poop:['うんち','var(--c-poop)'], Bath:['沐浴','#efb433'], Memo:['メモ','#89939e']
+};
+var careMinute, careSource;
+$('#care-track').addEventListener('click', function(e){
+  var button = e.target.closest('button');
+  if (button) $('#care-detail').textContent = button.title;
+});
+function renderCareTimeline(now, recs){
+  var minute = Math.floor(now / MIN);
+  if (minute === careMinute && careSource === data) return;
+  careMinute = minute; careSource = data;
+  var from = now - 24 * HOUR, track = $('#care-track');
+  function pos(t){ return (t - from) / (24 * HOUR) * 100; }
+  $('#care-range').textContent = mmdd(from) + ' ' + hm(from) + ' 〜 ' + mmdd(now) + ' ' + hm(now);
+  var html = '', kinds = new Set(), lanes = [[], []], state = null;
+  var firstHour = new Date(from);
+  firstHour.setMinutes(0, 0, 0);
+  for (var t = firstHour.getTime() + HOUR; t < now; t += HOUR){
+    var hour = new Date(t).getHours();
+    var spacing = (hour ? 2.5 : 3.5) * HOUR;
+    var label = hour % 3 === 0 && now - t > spacing && t - from > spacing ? (hour ? hour + '時' : mmdd(t) + ' 0時') : '';
+    html += '<div class="care-tick" style="left:' + pos(t) + '%"><span>' + label + '</span></div>';
+  }
+  function band(end, ongoing){
+    if (!state) return;
+    var start = Math.max(from, state.t), asleep = state.type === 'Sleep';
+    if (end <= start || (asleep && end - state.t >= 16 * HOUR)) return;
+    var name = asleep ? 'ねんね' : 'おきる';
+    var times = hm(start) + '〜' + (ongoing ? '' : hm(end));
+    var title = mmdd(start) + ' ' + times + ' ' + name + (state.inferred ? '（推定・開始時刻不明）' : '（' + hmDur(end - start) + '）');
+    var classes = 'care-band' + (asleep ? '' : ' awake') + (state.inferred ? ' inferred' : '');
+    var caption = state.inferred ? '' : '<b>' + name + '</b><span>' + times + '</span>';
+    html += '<button type="button" class="' + classes + '" style="left:' + pos(start) + '%;width:' + (pos(end)-pos(start)) + '%" title="' + title + '" aria-label="' + title + '">' + caption + '</button>';
+  }
+  (recs || []).forEach(function(r){
+    if (r.t > now) return;
+    if (r.type === 'Sleep' || r.type === 'WakeUp'){
+      // 最初の切り替わりより前は描画のみ補い、実測の睡眠には含めない。
+      if (!state && r.t > from){
+        state = { t:from, type:r.type === 'WakeUp' ? 'Sleep' : 'WakeUp', inferred:true };
+      }
+      if (!state || state.type !== r.type){ band(r.t, false); state = r; }
+      return;
+    }
+    if (r.t < from) return;
+    var kind = /bath/i.test(r.type) ? 'Bath' : r.type;
+    if (!Object.hasOwn(careKinds, kind)) return;
+    kinds.add(kind);
+    var feeding = FEED_TYPES.includes(kind), amount = feeding && mlOf(r.raw);
+    var title = mmdd(r.t) + ' ' + hm(r.t) + ' ' + careKinds[kind][0] + (amount ? ' ' + amount + 'ml' : '');
+    var lane = lanes[feeding ? 0 : 1], last = lane[lane.length-1];
+    if (last && r.t - last.t < 30 * MIN){ last.title += ' ／ ' + title; last.colors.push(careKinds[kind][1]); }
+    else lane.push({t:r.t, title:title, colors:[careKinds[kind][1]]});
+  });
+  band(now, true);
+  lanes.forEach(function(lane, i){
+    lane.forEach(function(dot){
+      var color = dot.colors.length === 1 ? dot.colors[0] : 'linear-gradient(90deg,' + dot.colors.map(function(c,j){ return c + ' ' + j*100/dot.colors.length + '% ' + (j+1)*100/dot.colors.length + '%'; }).join(',') + ')';
+      html += '<button type="button" class="care-dot" style="top:' + (i ? 6.4 : 0) + 'em;left:' + pos(dot.t) + '%;--dot:' + color + '" title="' + dot.title + '" aria-label="' + dot.title + '"></button>';
+    });
+  });
+  $('.care-key').innerHTML = Object.keys(careKinds).filter(k => kinds.has(k)).map(k => '<span style="--dot:' + careKinds[k][1] + '">' + careKinds[k][0] + '</span>').join('');
+  track.innerHTML = '<span class="care-start">昨日 ' + hm(from) + '</span>' + html +
+    '<span class="care-now">' + hm(now) + '</span>';
+  $('#care-detail').textContent = track.querySelector('button') ? '' : '過去24時間の記録がありません';
+}
+
+var dailyRows = [], dailyMetric = 'ml';
+$('.daily-options').addEventListener('click', function(e){
+  if (!e.target.dataset.metric) return;
+  dailyMetric = e.target.dataset.metric;
+  this.querySelectorAll('button').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.metric === dailyMetric)); });
+  render();
+});
+function renderDaily(now, today){
+  var metric = dailyMetric;
+  var chart = $('#daily-chart');
+  chart.style.setProperty('--bar', {ml:'var(--c-feed)', sleep:'var(--c-sleep)', poop:'var(--c-poop)', pee:'var(--c-diaper)'}[metric]);
+  var days = [];
+  for (var i = 6; i >= 0; i--){
+    var d = new Date(now + 9 * HOUR - i * 24 * HOUR), date = d.toISOString().slice(0, 10);
+    var row = dailyRows.find(function(r){ return r.date === date; });
+    if (isDemo && i) row = {formula:5+i%3, breast:3+i%4, expressed:0, expressedMl:0, ml:480 + i*70%190, sleep:760 + i*85%210, poop:1 + i%4, pee:6 + i*3%5};
+    if (!i && today) row = today;
+    days.push({ row:row, label:i ? (d.getUTCMonth()+1) + '/' + d.getUTCDate() : '今日', value:row ? row[metric] : null });
+  }
+  var recorded = days.filter(function(day){ return day.value != null; });
+  var average = '—';
+  if (recorded.length){
+    var avg = recorded.reduce(function(sum, day){ return sum + day.value; }, 0) / recorded.length;
+    average = metric === 'sleep' ? hmDur(avg * MIN) : metric === 'ml' ? Math.round(avg) + 'ml' : Math.round(avg * 10) / 10 + '回';
+  }
+  $('#daily-unit').textContent = '7日の平均 ' + average;
+  var max = Math.max(1, ...days.map(function(day){ return day.value || 0; }));
+  var html = days.map(function(day){
+    var n = day.value;
+    var value = n == null ? '—' : metric === 'sleep' ? Math.floor(n/60) + ':' + pad2(n%60) : n;
+    return '<div><div class="daily-bar"><i style="height:' + (n || 0)*100/max + '%"><span>' + value + '</span></i></div><span class="daily-date">' + day.label + '</span></div>';
+  }).join('');
+  if (chart.innerHTML !== html) chart.innerHTML = html;
+  function feedRow(label, key){
+    return '<strong>' + label + '</strong>' + days.map(function(day){
+      var n = day.row && day.row[key];
+      return '<span>' + (n == null ? '—' : n) + '</span>';
+    }).join('');
+  }
+  var details = '';
+  if (metric === 'ml'){
+    details = feedRow('ミルク（回）', 'formula') + feedRow('母乳（回）', 'breast');
+    if (days.some(function(day){ return day.row && day.row.expressed; })){
+      details += feedRow('搾母乳（回）', 'expressed') + feedRow('搾母乳（ml）', 'expressedMl');
+    }
+  }
+  var breakdown = $('#daily-feeds');
+  if (breakdown.innerHTML !== details) breakdown.innerHTML = details;
 }
 // 「24時間で 8回・480ml」。数字は太く
 function totalHTML(parts){ return '24時間で ' + parts.map(function(p){ return '<b>' + p + '</b>'; }).join('・'); }
@@ -868,7 +1079,11 @@ function setCard(id, o){
   el.querySelector('.t').textContent = o.title;
   el.querySelector('.big').innerHTML = o.big || '—';
   el.querySelector('.sub').textContent = o.sub || '';
-  el.querySelector('.note').textContent = o.note || '';
+  el.querySelector('.note').replaceChildren(...(o.note || []).map(function(text){
+    var span = document.createElement('span');
+    span.textContent = text;
+    return span;
+  }));
   el.querySelector('.total').innerHTML = o.total || ''; // totalHTML が作る数字と固定の文字だけ
   el.querySelector('.wedge').setAttribute('d', wedgePath(o.f || 0));
   el.classList.toggle('empty', !o.big);
@@ -2035,6 +2250,15 @@ $('#weather').addEventListener('wheel', function(e){
 
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
 var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants', 'shop'];
+// 本文の外（左右の余白やヘッダー）でも、表示中のタブを縦にスクロールする。
+window.addEventListener('wheel', function(e){
+  if (e.defaultPrevented || e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  if (!$('#settings').hidden || document.querySelector('dialog[open]')) return;
+  var panel = $('#v-' + view);
+  if (panel.contains(e.target) || panel.scrollHeight <= panel.clientHeight) return;
+  var unit = e.deltaMode === 1 ? parseFloat(getComputedStyle(panel).fontSize) : e.deltaMode === 2 ? panel.clientHeight : 1;
+  panel.scrollTop += e.deltaY * unit;
+}, { passive:true });
 function setView(v, save){
   view = VIEWS.indexOf(v) >= 0 ? v : 'board';
   VIEWS.forEach(function(name){
@@ -2110,6 +2334,7 @@ function renderLoading(){
     }
   });
   lastWxHtml = '';
+  $('#daily-chart').innerHTML = '<div class="skeleton-bars" aria-hidden="true">' + '<i></i>'.repeat(7) + '</div>';
   $('#food-chart').innerHTML = '<div class="skeleton-bars" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
   $('#food-sum').textContent = '';
   document.querySelectorAll('.p-add').forEach(function(b){ b.hidden = true; });
@@ -2117,7 +2342,7 @@ function renderLoading(){
   $('#kid-now').append($('#c-feed'), $('#c-diaper'));
   $('#kid-later').append($('#c-sleep'), $('#bath'));
   $('#kid-empty').hidden = $('#kid-later-empty').hidden = true;
-  $('#bath').disabled = true; $('#bath-s').textContent = ''; $('#bath-v').textContent = '—';
+  $('#bath-s').textContent = ''; $('#bath-v').textContent = '—';
 }
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
@@ -2141,26 +2366,33 @@ function render(){
 
   var v = data ? derive(data, now) : { feed:null, sleep:null, diaper:null, total:null };
   var T = v.total, tot = T ? {
-    feed: totalHTML([T.feed.n + '回'].concat(T.feed.ml ? [Math.round(T.feed.ml) + 'ml'] : [])),
+    feed: totalHTML([T.feed.n + '回', Math.round(T.feed.ml) + 'ml']),
     sleep: totalHTML([hmDur(T.sleep.ms)]),
     diaper: totalHTML([T.diaper.n + '回'])
   } : {};
   var none = data ? '24時間以内の記録なし' : '';
 
-  // 3枚とも同じ決まり: 数字は「○時間○分前」、円は目安までの残り、目安の20分前から黄色、過ぎたら赤
+  // お世話のタイマー。円は目安までの残り、目安の20分前から黄色、過ぎたら赤
   function timer(id, title, item, nextWord){
     var due = item.t + item.interval, left = due - now;
-    setCard(id, { title:title, big:durHTML(now - item.t, item.asleep ? '経過' : '前'), f:remain(item.t, item.interval, now), note:item.note, total:tot[id],
+    var minutes = Math.ceil(left / MIN);
+    var nextText = minutes > 0 ? hmDur(minutes * MIN) + '後' + (nextWord ? 'に' + nextWord : '')
+      : minutes === 0 ? '目安の時間です'
+      : '目安から' + hmDur(-minutes * MIN) + '経過';
+    setCard(id, { title:title, big:dueTimeHTML(due), f:remain(item.t, item.interval, now), note:item.note, total:tot[id],
       state: item.asleep ? '' : left < 0 ? 'over' : left <= 20 * MIN ? 'warn' : '',
-      sub: left < 0 ? (item.asleep ? '入眠 '+hm(item.t) : hm(due) + ' を過ぎた') : nextWord + ' ' + hm(due) + ' ごろ' });
+      sub: nextText });
   }
-  if (v.feed) timer('feed', 'ミルク', v.feed, '次');
+
+  if (v.feed) timer('feed', 'ミルク', v.feed);
   else setCard('feed', { title:'ミルク', sub:none, total:tot.feed });
   if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね中' : 'おきた', v.sleep, v.sleep.asleep ? '起きる' : 'ねんね');
-  else setCard('sleep', { title:'睡眠', sub:none, total:tot.sleep });
-  if (v.diaper) timer('diaper', 'おむつ', v.diaper, '次');
+  else setCard('sleep', { title:'ねんね', sub:none, total:tot.sleep });
+  if (v.diaper) timer('diaper', 'おむつ', v.diaper);
   else setCard('diaper', { title:'おむつ', sub:none, total:tot.diaper });
 
+  renderCareTimeline(now, v.recs);
+  renderDaily(now, v.today);
   var kidBadge = renderKidLists(now, v);
 
   // ダッシュボード（隠れているあいだは、欄に入るかどうかを測るのだけ飛ばす）
@@ -2193,12 +2425,6 @@ function renderTabBadges(now, kidBadge){
   placeTabInd(false);
 }
 
-// ぴよログの記録を優先。手動チェックは端末内だけで、デモと本番を分ける。
-function bathKey(){ return isDemo ? 'ikuji-demo-bath' : 'ikuji-bath'; }
-$('#bath').onclick = function(){
-  lsSet(bathKey(), this.getAttribute('aria-pressed') === 'true' ? '' : String(Date.now()));
-  render();
-};
 function renderKidLists(now, v){
   var due = [], later = [], late = false;
   ['feed','sleep','diaper'].forEach(function(id){
@@ -2207,14 +2433,11 @@ function renderKidLists(now, v){
     if (ready && at < now) late = true;
     (ready ? due : later).push({ el:$('#c-'+id), at:at });
   });
-  var bath = $('#bath'), today = dayStart(now);
-  var recorded = v.bath && v.bath.t >= today, local = Number(lsGet(bathKey()));
-  var done = !!recorded || (local >= today && local <= now);
-  bath.disabled = !data || !!recorded;
+  var bath = $('#bath');
+  var done = !!v.bath && v.bath.t >= dayStart(now) && v.bath.t <= now;
   bath.classList.toggle('done', done);
-  bath.setAttribute('aria-pressed', String(done));
-  $('#bath-v').textContent = !data ? '—' : done ? '済み '+hm(recorded ? v.bath.t : local) : '今日';
-  $('#bath-s').textContent = !data ? '' : recorded ? 'ぴよログに記録済み' : done ? 'この端末でチェック済み' :
+  $('#bath-v').textContent = !data ? '—' : done ? '済み '+hm(v.bath.t) : '今日';
+  $('#bath-s').textContent = !data ? '' : done ? 'ぴよログに記録済み' :
     v.bath ? '前回 きのう '+hm(v.bath.t) : '今日はまだ記録がありません';
   (data && !done ? due : later).push({ el:bath, at:Infinity });
   function place(box, rows, empty){
@@ -2266,6 +2489,7 @@ function poll(){
       return res.json().then(function(j){
         if (!res.ok) throw new Error(feedError(j && j.error && j.error.code, res.status));
         cal = j.calendar || null;
+        dailyRows = j.daily || [];
         tasks = j.tasks || null;
         care.plants.data = j.plants || null;
         care.cats.data = j.cats || null;
