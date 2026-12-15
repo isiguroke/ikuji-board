@@ -106,51 +106,38 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .view { min-height:0; min-width:0; display:grid; grid-template-rows:minmax(0,1fr); grid-auto-rows:auto; row-gap:var(--gap) }
 .view[hidden] { display:none }
 
-/* Card（muted）: こどもの3枚・ダッシュボード・ねこ・植物のパネル・お風呂 */
-.card, .panel, .bath { background:var(--face); border:1px solid var(--edge); border-radius:var(--radius) }
+/* 各タブのカード */
+.panel { background:var(--face); border:1px solid var(--edge); border-radius:var(--radius) }
 
-/* こども: ミルク・睡眠・おむつの3枚。円は前回からタイマーを「いつもの間隔」でかけたもの */
-.cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:var(--gap); min-height:0 }
-.card { container:card / size; min-width:0; min-height:0; overflow:hidden; padding:calc(var(--pad) * .75) var(--inset) }
+/* こどもは目安に応じて2つの欄を移動。円と経過時間は同じ行にまとめる */
+#v-board { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); font-size:var(--fs) }
+.kid-list { min-height:0; overflow-y:auto; scrollbar-width:thin }
+.kid-list > .card + * { border-top:1px solid var(--line-2) }
+.kid-list > [hidden] + .card .card-in, .kid-list > [hidden] + .bath { padding-top:.25em }
+.card-in { display:flex; gap:1.25em; align-items:center; padding:1.1em 0 }
 #c-feed { --c:var(--c-feed) }
 #c-sleep { --c:var(--c-sleep) }
 #c-diaper { --c:var(--c-diaper) }
-
-/* お風呂: 3枚の下の、低いカード1枚 */
-.bath { display:flex; align-items:center; gap:1em; min-width:0; padding:1em var(--inset); font-size:var(--fs); color:var(--muted); white-space:nowrap; overflow:hidden }
-.bath-t { font-weight:500; color:var(--ink) }
-.bath-v { display:inline-flex; align-items:center; gap:.375em; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--ink-2); background:transparent; border:1px solid var(--line-2); border-radius:999px }
-.bath.done .bath-v { color:var(--success); background:rgba(0,190,106,.1); border-color:rgba(0,190,106,.3) } /* Badge の success */
-.bath-s { color:var(--muted); overflow:hidden; text-overflow:ellipsis; min-width:0 }
-
-/* 縦長のカード（横長画面の3列）: 見出し → 円 → 経過時間 → 目安 を中央ぞろえで縦に積む */
-.card-in { height:100%; display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"title" "disc" "big" "note" "sub" "total"; align-content:center; justify-items:center; text-align:center;
-  --u:clamp(10px, min(5.5cqw, 4.2cqh), 40px);
-  --d:min(76cqw, calc(100cqh - var(--fs) * 5 - var(--u) * 6 - 16px)); } /* 円の下に字の分（本文2行＋小2行と大きい数字）を残す */
-.txt { display:contents }
-.title { grid-area:title; display:flex; align-items:center; gap:.5em; font-size:var(--fs); font-weight:500; line-height:1.25; color:var(--ink); white-space:nowrap; max-width:100% }
-.title::before { content:""; width:.5em; height:.5em; border-radius:50%; background:var(--c); flex:none } /* 3枚の色の点 */
-.disc { grid-area:disc; display:block; width:var(--d); height:var(--d); margin:calc(var(--u) * .6) 0 calc(var(--u) * .4) }
-.big { grid-area:big; font-weight:600; font-size:min(calc(var(--u) * 3.6), 20cqw); line-height:1.1; white-space:nowrap; letter-spacing:-.02em; max-width:100% }
-.big .unit { font-weight:500; font-size:var(--fs); letter-spacing:0; margin-left:.1em; color:var(--muted) }
+.disc { flex:none; width:5em; height:5em }
+.txt { flex:1; min-width:0; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:.25em .5em }
+.title { font-weight:500; line-height:1.5 }
+.big { font-size:1.6em; font-weight:600; white-space:nowrap; line-height:1.2 }
+.big .unit, .big .word { font-size:.625em; font-weight:500 }
 .big .part + .part { margin-left:.2em }
-.big .word { font-weight:600; font-size:.5em; letter-spacing:0 }
-.sub { grid-area:sub; font-size:var(--fs); line-height:1.3; margin-top:calc(var(--u) * .3); color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
-.sub:empty::before, .note:empty::before, .total:empty::before { content:"\00a0" }
-.total { grid-area:total; font-size:var(--fs-s); line-height:1.3; margin-top:calc(var(--u) * .3); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
-.total b { font-weight:600; color:var(--ink-2) }
-.note { grid-area:note; font-size:var(--fs-s); line-height:1.3; margin-top:calc(var(--u) * .3); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100% }
-
-/* 横長のカード（縦長画面の3段）: 円の右に文字 */
-@container card (min-aspect-ratio: 23/20) {
-  .card-in { grid-template-columns:auto minmax(0,1fr); grid-template-areas:"disc txt"; column-gap:calc(var(--u) * 1.2); align-items:center; justify-items:start; text-align:left;
-    --u:clamp(10px, min(4.4cqw, 9cqh), 30px);
-    --d:min(calc(100cqh - 12px), 40cqw); }
-  .txt { grid-area:txt; display:flex; flex-direction:column; align-items:flex-start; min-width:0; max-width:100% }
-  .disc { margin:0 }
-  .note:empty { display:none }
-  .big { margin-top:calc(var(--u) * .2); font-size:min(calc(var(--u) * 3.6), calc((100cqw - var(--d) - var(--u) * 1.2) / 4.4)) }
-}
+.sub, .note, .total { grid-column:1/-1; line-height:1.5; overflow-wrap:anywhere }
+.sub { grid-row:2; color:var(--ink-2) }
+.note, .total, .bath-s { font-size:var(--fs-s); color:var(--muted) }
+.note:empty, .total:empty, .sub:empty { display:none }
+.total b { font-weight:500 }
+.bath { display:flex; align-items:center; gap:.875em; padding:1.1em 0; min-height:44px; color:var(--ink); background:none; width:100%; font:inherit; text-align:left; border:0; cursor:pointer }
+.bath:disabled { cursor:default; opacity:1 }
+.bath:focus-visible { outline-offset:-2px }
+.bath::before { content:""; flex:none; width:1.125em; height:1.125em; border:1.5px solid var(--ring); border-radius:50% }
+.bath.done::before { background:var(--success) center / 75% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 5 5 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); border-color:var(--success) }
+.bath-t { font-weight:500 }
+.bath-s { display:block; margin-top:.25em; line-height:1.5 }
+.bath-v { margin-left:auto; font-size:var(--fs-s); white-space:nowrap; color:var(--ink-2) }
+.bath.done .bath-v { color:var(--success) }
 
 /* タイマーの円 */
 .disc .face { fill:var(--bg) }
@@ -449,7 +436,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   :root { --fs:clamp(14px, 4vw, 20px) }
   header { grid-template-columns:auto 1fr }
   .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
-  .cards { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(3, minmax(0,1fr)); row-gap:var(--gap) }
+  #v-board { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; align-content:start; overflow-y:auto }
+  #v-board .panel, .kid-list { overflow:visible }
+  .card-in { gap:.875em }
+  .disc { width:3.5em; height:3.5em }
+  .big { font-size:1.375em }
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:stretch } /* タブの帯を、下のカードと同じ左右の端までのばす */
   .tabs button { flex:1; display:flex; justify-content:center; align-items:center }
   /* スマホなど: 今日の予定 → 買い物 → タスク → 天気 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
@@ -462,7 +453,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .p-agenda { max-height:30vh; overflow:hidden }
   :root { --inset:calc(var(--fs) * 1.25) } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
   .panel { padding:1.25em var(--inset) }
-  .bath { padding:.875em var(--inset) }
+
   .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
   .p-due { max-height:55vh }
   #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
@@ -483,20 +474,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   #tab-dash, #tab-shop { flex:0 1 3.25em }
 }
 
-/* container query 非対応の古いブラウザ向けの近似 */
-@supports not (container-type: size) {
-  .card-in { --u:clamp(10px, min(1.6vw, 2.4vh), 40px); --d:min(21vw, 36vh) }
-  .big { font-size:min(5.4vw, 6.4vh) }
-}
-@supports not (container-type: size) {
-  @media (max-aspect-ratio: 5/4) {
-    .card-in { grid-template-columns:auto minmax(0,1fr); grid-template-areas:"disc txt"; column-gap:16px; align-items:center; justify-items:start; text-align:left;
-      --u:clamp(10px, min(4vw, 2vh), 30px); --d:min(36vw, 20vh) }
-    .txt { grid-area:txt; display:flex; flex-direction:column; align-items:flex-start; min-width:0 }
-    .disc { margin:0 }
-    .big { font-size:min(9vw, 5vh) }
-  }
-}
 /* 動き（beUI の press と ease-out）
    - 押したら少し縮む（ボタン 0.97・チェックの丸 0.92）
    - マウスのある端末だけ、指したときに面を少し明るく（スマホ・テレビでは出さない）
@@ -545,7 +522,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   </header>
 
   <div class="view" id="v-board" role="tabpanel" aria-labelledby="tab-board">
-  <main class="cards">
+    <section class="panel" aria-labelledby="h-kid-now">
+      <h2 class="p-title" id="h-kid-now">いまやる</h2>
+      <div class="kid-list" id="kid-now"><div class="msg-line" id="kid-empty" hidden>いまやることはありません</div></div>
+    </section>
+    <section class="panel" aria-labelledby="h-kid-later">
+      <h2 class="p-title" id="h-kid-later">これから</h2>
+      <div class="kid-list" id="kid-later"><div class="msg-line" id="kid-later-empty" hidden>これからの予定はありません</div>
     <section class="card" id="c-feed"><div class="card-in">
       <svg class="disc" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="face" r="48"/><path class="wedge" d=""/><g class="ticks"></g><circle class="knob" r="3.2"/><circle class="rim" r="48"/></svg>
       <div class="txt">
@@ -576,9 +559,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
         <div class="total"></div>
       </div>
     </div></section>
-  </main>
-  <div class="bath" id="bath"><span class="bath-t">お風呂</span><span class="bath-v" id="bath-v">—</span><span class="bath-s" id="bath-s"></span></div>
-
+        <button type="button" class="bath" id="bath" aria-pressed="false">
+          <span><span class="bath-t">沐浴</span><span class="bath-s" id="bath-s"></span></span>
+          <span class="bath-v" id="bath-v">—</span>
+        </button>
+      </div>
+    </section>
   </div>
 
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
@@ -2128,7 +2114,10 @@ function renderLoading(){
   $('#food-sum').textContent = '';
   document.querySelectorAll('.p-add').forEach(function(b){ b.hidden = true; });
   ['feed','sleep','diaper'].forEach(function(id){ setCard(id, {title:$('#c-'+id+' .t').textContent}); });
-  renderBath(Date.now(), null);
+  $('#kid-now').append($('#c-feed'), $('#c-diaper'));
+  $('#kid-later').append($('#c-sleep'), $('#bath'));
+  $('#kid-empty').hidden = $('#kid-later-empty').hidden = true;
+  $('#bath').disabled = true; $('#bath-s').textContent = ''; $('#bath-v').textContent = '—';
 }
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
@@ -2159,41 +2148,31 @@ function render(){
   var none = data ? '24時間以内の記録なし' : '';
 
   // 3枚とも同じ決まり: 数字は「○時間○分前」、円は目安までの残り、目安の20分前から黄色、過ぎたら赤
-  function timer(id, title, t, interval, nextWord, note){
-    var due = t + interval, left = due - now;
-    setCard(id, { title:title, big:durHTML(now - t, '前'), f:remain(t, interval, now), note:note, total:tot[id],
-      state: left < 0 ? 'over' : left <= 20 * MIN ? 'warn' : '',
-      sub: left < 0 ? hm(due) + ' を過ぎた' : nextWord + ' ' + hm(due) + ' ごろ' });
+  function timer(id, title, item, nextWord){
+    var due = item.t + item.interval, left = due - now;
+    setCard(id, { title:title, big:durHTML(now - item.t, item.asleep ? '経過' : '前'), f:remain(item.t, item.interval, now), note:item.note, total:tot[id],
+      state: item.asleep ? '' : left < 0 ? 'over' : left <= 20 * MIN ? 'warn' : '',
+      sub: left < 0 ? (item.asleep ? '入眠 '+hm(item.t) : hm(due) + ' を過ぎた') : nextWord + ' ' + hm(due) + ' ごろ' });
   }
-  if (v.feed) timer('feed', 'ミルク', v.feed.t, v.feed.interval, '次', v.feed.note);
+  if (v.feed) timer('feed', 'ミルク', v.feed, '次');
   else setCard('feed', { title:'ミルク', sub:none, total:tot.feed });
-  if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね' : 'おきた', v.sleep.t, v.sleep.interval, v.sleep.asleep ? '起きる' : 'ねんね');
+  if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね中' : 'おきた', v.sleep, v.sleep.asleep ? '起きる' : 'ねんね');
   else setCard('sleep', { title:'睡眠', sub:none, total:tot.sleep });
-  if (v.diaper) timer('diaper', 'おむつ', v.diaper.t, v.diaper.interval, '次');
+  if (v.diaper) timer('diaper', 'おむつ', v.diaper, '次');
   else setCard('diaper', { title:'おむつ', sub:none, total:tot.diaper });
 
-  renderBath(now, v.bath);
+  var kidBadge = renderKidLists(now, v);
 
   // ダッシュボード（隠れているあいだは、欄に入るかどうかを測るのだけ飛ばす）
   renderTasks(now, v); renderDay(now); renderWeather(now);
   renderPlants(now);
-  renderTabBadges(now, v);
+  renderTabBadges(now, kidBadge);
 }
 
 // 「いまやる」の知らせ: こども・ねこ・植物のタブの名前の右に、いまやることの件数を小さな札で出す（タスクには入れない）。
-// こどもはミルク・ねんね・おむつのうち、目安の20分前を過ぎたものを数える。遅れているものが1つでもあれば赤、なければ黄
 var tabBadgeText = '';
-function renderTabBadges(now, v){
-  var got = {};
-  var kidN = 0, kidLate = false;
-  function kid(o){
-    if (!o) return;
-    var left = o.t + o.interval - now;
-    if (left > 20 * MIN) return;
-    kidN++; if (left < 0) kidLate = true;
-  }
-  if (v){ kid(v.feed); if (v.sleep && !v.sleep.asleep) kid(v.sleep); kid(v.diaper); }
-  got.board = { n:kidN, late:kidLate, unit:'件' };
+function renderTabBadges(now, kidBadge){
+  var got = { board:kidBadge };
   ['cats', 'plants'].forEach(function(k){
     var c = care[k], n = 0, late = false;
     if (c.data && !c.data.error) (c.data.items || []).forEach(function(p){ var st = careState(p, now); if (st.due){ n++; if (st.late > 0) late = true; } });
@@ -2214,12 +2193,41 @@ function renderTabBadges(now, v){
   placeTabInd(false);
 }
 
-// お風呂: 今日（0時から）入ったら「今日は済み 18:30」、まだなら「今日はまだ」と前回。フィードは24時間分なので、それより前はわからない
-function renderBath(now, b){
-  var el = $('#bath'), done = !!(b && b.t >= dayStart(now));
-  el.classList.toggle('done', done);
-  $('#bath-v').textContent = !data ? '—' : done ? '今日は済み' : '今日はまだ';
-  $('#bath-s').textContent = !data ? '' : done ? hm(b.t) : b ? '前回 きのう ' + hm(b.t) : '24時間以内の記録なし';
+// ぴよログの記録を優先。手動チェックは端末内だけで、デモと本番を分ける。
+function bathKey(){ return isDemo ? 'ikuji-demo-bath' : 'ikuji-bath'; }
+$('#bath').onclick = function(){
+  lsSet(bathKey(), this.getAttribute('aria-pressed') === 'true' ? '' : String(Date.now()));
+  render();
+};
+function renderKidLists(now, v){
+  var due = [], later = [], late = false;
+  ['feed','sleep','diaper'].forEach(function(id){
+    var item = v[id], at = item ? item.t + item.interval : Infinity;
+    var ready = item && !item.asleep && at <= now + 20 * MIN;
+    if (ready && at < now) late = true;
+    (ready ? due : later).push({ el:$('#c-'+id), at:at });
+  });
+  var bath = $('#bath'), today = dayStart(now);
+  var recorded = v.bath && v.bath.t >= today, local = Number(lsGet(bathKey()));
+  var done = !!recorded || (local >= today && local <= now);
+  bath.disabled = !data || !!recorded;
+  bath.classList.toggle('done', done);
+  bath.setAttribute('aria-pressed', String(done));
+  $('#bath-v').textContent = !data ? '—' : done ? '済み '+hm(recorded ? v.bath.t : local) : '今日';
+  $('#bath-s').textContent = !data ? '' : recorded ? 'ぴよログに記録済み' : done ? 'この端末でチェック済み' :
+    v.bath ? '前回 きのう '+hm(v.bath.t) : '今日はまだ記録がありません';
+  (data && !done ? due : later).push({ el:bath, at:Infinity });
+  function place(box, rows, empty){
+    empty.hidden = !!rows.length;
+    rows.sort(function(a,b){ return a.at-b.at; });
+    rows.forEach(function(row,i){
+      var current = box.children[i+1];
+      if (current !== row.el) box.insertBefore(row.el, current || null);
+    });
+  }
+  place($('#kid-now'), due, $('#kid-empty'));
+  place($('#kid-later'), later, $('#kid-later-empty'));
+  return { n:due.length, late:late, unit:'件' };
 }
 
 /* ---------- 取得（2分ごと。失敗したら間隔をのばす） ---------- */
