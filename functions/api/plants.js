@@ -37,6 +37,11 @@ export function careHandler(opt) {
     if (cfg.error) return json(cfg, 503);
 
     const body = await request.json().catch(() => null);
+    if (body && (body.action === 'add' || body.action === 'edit')) {
+      const change = careChange(body, opt.key);
+      if (!change) return json({ error: { code: 'bad_request' } }, 400);
+      return commitFile(cfg, change, parseCare, opt.remember, opt.key);
+    }
     // 植物の最初の版は action: 'water' を送っていた。古い画面が残っていても動くように受け付ける
     if (!body || (body.action !== 'done' && body.action !== 'water') || !Number.isInteger(body.line) || body.line < 0 || typeof body.name !== 'string') {
       return json({ error: { code: 'bad_request' } }, 400);
@@ -61,5 +66,52 @@ export function careHandler(opt) {
       lines[at] = m[1] + rest;
       return { message: opt.message(body.name.slice(0, 60)) };
     }, parseCare, opt.remember, opt.key);
+  };
+}
+
+// 名前・間隔・前回の記録を1行にまとめる。表示先は前回の日時と間隔から決まる。
+export function careChange(body, kind) {
+  const { name, group, unit, every, last, time, original } = body;
+  const editing = body.action === 'edit';
+  const clean = s => typeof s === 'string' && s === s.trim() && s.length <= 200 && !/[\u0000-\u001f\u007f]/.test(s);
+  if (!clean(name) || !name || !clean(group) || (editing && (!original || !Number.isInteger(original.line)))) return null;
+  if (unit === null ? every !== null : (!['d','h'].includes(unit) || !Number.isInteger(every) || every < 1 || every > 999)) return null;
+  if (last !== null && (typeof last !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(last) ||
+      !Number.isFinite(Date.parse(last)) || new Date(last).toISOString().slice(0,10) !== last)) return null;
+  if (time !== null && (!last || typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return null;
+  const interval = !unit ? '' : kind === 'plants' && unit === 'd' ? ' 💧' + every : ' 🔁' + every + (unit === 'h' ? '時間' : '日');
+  const stamp = last ? ' 📅 ' + last + (time ? ' ' + time : '') : '';
+  const fields = ['name', 'group', 'unit', 'every', 'last', 'time'];
+  const matches = (item, expected) => item && fields.every(key => item[key] === expected[key]);
+  return (lines, before) => {
+    const old = editing && before.items.find(it => it.line === original.line);
+    if (editing && !matches(old, original)) return { error: { code:'conflict' } };
+    if (editing && matches(old, body)) return { unchanged:true };
+    if (before.items.some(it => it !== old && it.group === group && it.name === name)) return { error: { code:'duplicate' } };
+    const copy = lines.slice();
+    const prefix = old ? CARE_LINE.exec(lines[old.line])[1] : '- ';
+    let at;
+    if (old && old.group === group) at = old.line;
+    else {
+      if (old) copy.splice(old.line, 1);
+      const headings = [];
+      parseCare(copy.join('\n'), headings);
+      const pos = headings.findIndex(h => h.group === group);
+      if (group && pos < 0) {
+        if (copy.length && copy[copy.length-1].trim()) copy.push('');
+        copy.push('## ' + group);
+        at = copy.length;
+      } else {
+        at = headings[pos+1]?.line ?? copy.length;
+        while (at > 0 && !copy[at-1].trim()) at--;
+      }
+      copy.splice(at, 0, '');
+    }
+    copy[at] = prefix + name + interval + stamp;
+    const after = parseCare(copy.join('\n'));
+    if (after.items.length !== before.items.length + (editing ? 0 : 1) ||
+        !matches(after.items.find(it => it.line === at), body)) return { error: { code:'bad_care' } };
+    lines.splice(0, lines.length, ...copy);
+    return { message: (kind === 'plants' ? '植物' : '猫') + ': ' + name + (editing ? ' を編集' : ' を追加') };
   };
 }

@@ -183,7 +183,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em var(--inset); overflow:hidden }
 /* CardHeader: 題（font-medium）と、右にボタン（CardAction） */
 .p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1.125em; font-weight:600; line-height:1.375; color:var(--ink); white-space:nowrap }
-/* 開け閉めのボタンは、見出しの空いているところ（右の＋の手前まで）に広げて、どこを押しても開け閉めできるようにする */
+/* 開け閉めのボタンは、見出しの空いているところ（右の操作ボタンの手前まで）に広げて、どこを押しても開け閉めできるようにする */
 .p-fold { flex:1; min-width:0; display:flex; align-items:center; justify-content:flex-start; text-align:left; gap:.375em; margin:-.375em -.5em; padding:.375em .5em; font:inherit; color:inherit; background:none; border:0; border-radius:.5em; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 /* アコーディオン: 閉じた欄は見出しだけの高さにする。買い物はタスクの開閉にかかわらず内容に合わせる */
 .panel.folded { align-self:start }
@@ -279,18 +279,26 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .task:focus-visible, .plant:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
 .task-msg { color:var(--over-ink); font-size:var(--fs-s); padding-bottom:.5em }
 #task-list.scroll, ul.scroll { overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain }
-/* タスクの追加: CardAction の枠だけの丸いアイコンボタン（Button outline・icon） */
+/* タスクの操作: CardAction の枠だけの丸いアイコンボタン（Button outline・icon） */
 .p-add { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
 .p-add[hidden] { display:none }
-.p-add svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+.p-add svg { width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:3.5; stroke-linecap:round }
+#task-menu { position:fixed; inset:auto; margin:0; padding:6px; width:min(12em,90vw); background:var(--face); color:var(--ink); border:1px solid var(--line-2); border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.16); font-size:max(16px,var(--fs)) }
+#task-menu::backdrop { background:transparent }
+#task-menu button, #edit-list button { display:flex; align-items:center; gap:12px; padding:10px 12px; width:100%; min-height:44px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere }
+#task-menu button:disabled { opacity:.4; cursor:default }
+#task-menu button:enabled:hover, #edit-list button:hover { background:var(--line) }
+#task-menu svg { width:1.2em; height:1.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#edit-list { max-height:60vh; overflow-y:auto; margin:0 -8px }
+#edit-list .subtask { padding-left:32px; color:var(--muted) }
 
 /* 買い物: 1枚の広いカードに買い物リスト。横に広いので、上から下へ詰めて、あふれたら右の段へ続ける */
 .shop { font-size:var(--fs) }
-.p-shop .p-add { margin-left:auto }
+.p-shop .p-add, .plants .p-add { margin-left:auto }
 #shop-list { columns:3; column-gap:calc(var(--gap) * 2); column-fill:auto }
 #shop-list > li { break-inside:avoid }
 
-/* 植物・ねこ: 左に「今日あげる」「いまやる」、右に「これから」の2枚のカード */
+/* 植物・ねこ: 左に「みずやり」「いまやる」、右に「これから」の2枚のカード */
 .plants { font-size:var(--fs); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gap) }
 .p-later .plant-name { color:var(--ink-2) }
 /* 済みにしたとき（Checkbox の checked）: 丸が塗られ、チェックが左から描かれる。
@@ -348,7 +356,31 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 
 footer { font-size:var(--small) }
 .notice { color:var(--warn-ink) }
-.notice.quiet { color:var(--muted) }
+/* 初回の取得中だけ、各カードの中身と同じ位置に仮の形を置く */
+.skeleton-row { display:flex; gap:1em; align-items:center; height:2.5em }
+.skeleton-row::before, .skeleton-row::after { content:""; background:var(--line); border-radius:999px }
+.skeleton-row::before { width:1.125em; height:1.125em }
+.skeleton-row::after { width:58%; height:.85em }
+.skeleton-row:nth-child(2)::after { width:40% }
+.skeleton-row:nth-child(3)::after { width:68% }
+#day-list .skeleton-row::before { width:3em; height:.85em }
+#weather .skeleton-row:first-child { height:4em }
+#weather .skeleton-row:first-child::before { width:3em; height:3em }
+#weather .skeleton-row:first-child::after { width:38%; height:2em }
+.skeleton-bars { display:flex; height:100%; align-items:end; gap:3% }
+.skeleton-bars i { flex:1; height:55%; border-radius:4px 4px 0 0; background:var(--line) }
+.skeleton-bars i:nth-child(2n) { height:78% }
+.skeleton-bars i:nth-child(3n) { height:40% }
+.view[aria-busy=true] :is(.big,.sub,.bath-v,.disc) { background:var(--line); color:transparent; border:0; border-radius:8px }
+.view[aria-busy=true] .disc { border-radius:50% }
+.view[aria-busy=true] .disc > * { visibility:hidden }
+.view[aria-busy=true] .big { width:2.5em; height:.85em; margin-block:.15em }
+.view[aria-busy=true] .sub { width:7em; height:.85em }
+.view[aria-busy=true] .bath-v { width:6em }
+@media (prefers-reduced-motion:no-preference) {
+  .skeleton-row, .skeleton-bars, .view[aria-busy=true] :is(.big,.sub,.bath-v,.disc) { animation:loading-pulse 1s ease-in-out infinite alternate }
+}
+@keyframes loading-pulse { to { opacity:.45 } }
 .notice.err { color:var(--over-ink) }
 
 /* 設定ボタン: ふだんは隠し、画面に触る・マウスを動かす・リモコンを押すと8秒だけ出す */
@@ -369,6 +401,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .sheet input, .sheet select, .sheet button { font:inherit; font-size:max(16px, var(--fs)); line-height:1.5; min-height:44px; color:var(--ink) }
 .sheet input, .sheet select { font-weight:400; background:var(--well); border:1px solid var(--line-2); border-radius:12px; padding:8px 12px; width:100%; min-width:0; transition:border-color 200ms var(--ease) }
 .sheet input:focus, .sheet select:focus { border-color:var(--ink); outline-offset:0 }
+.who-select { position:relative; color:var(--ink) }
+.who-select select { display:block; -webkit-appearance:none; appearance:none; padding-right:44px }
+.who-select svg { position:absolute; right:13px; top:50%; transform:translateY(-50%); width:20px; height:20px; pointer-events:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#care-fields { display:grid; gap:16px; border:0; padding:0; margin:0; min-width:0 }
+.care-interval { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px }
+.care-interval label { min-width:0 }
+#care-fields input:disabled { opacity:.5 }
+#care-fields p { margin:0; font-size:.875em; line-height:1.5; color:var(--muted) }
 .sheet .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-top:4px }
 /* Button: ふだんは枠だけ（outline）、決めるボタンは塗りつぶす */
 .sheet button { font-weight:500; background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:8px 16px; cursor:pointer }
@@ -544,11 +584,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
     <div class="dash-lists">
       <section class="panel p-tasks" aria-labelledby="h-tasks">
-        <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><button type="button" class="p-add" id="task-add" aria-label="いまやるにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+        <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><button type="button" class="p-add" id="task-add" aria-label="いまやるの操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
         <ul class="p-list" id="task-list"></ul>
       </section>
       <section class="panel p-tasks-later" aria-labelledby="h-later">
-        <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><button type="button" class="p-add" id="later-add" aria-label="これからにタスクを追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+        <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><button type="button" class="p-add" id="later-add" aria-label="これからの操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
         <ul class="p-list" id="later-list"></ul>
       </section>
     </div>
@@ -557,7 +597,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
       <ul class="p-list" id="day-list"></ul>
     </section>
     <section class="panel p-home-shop" aria-labelledby="h-home-shop" hidden>
-      <h2 class="p-title" id="h-home-shop"><button type="button" class="p-fold" id="fold-home-shop" aria-expanded="true" aria-controls="home-shop-list">買い物</button><button type="button" class="p-add" id="home-shop-add" aria-label="買い物を追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+      <h2 class="p-title" id="h-home-shop"><button type="button" class="p-fold" id="fold-home-shop" aria-expanded="true" aria-controls="home-shop-list">買い物</button><button type="button" class="p-add" id="home-shop-add" aria-label="買い物の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="home-shop-list"></ul>
     </section>
     <section class="panel p-weather" aria-labelledby="h-weather">
@@ -568,22 +608,22 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
   <div class="view plants" id="v-plants" role="tabpanel" aria-labelledby="tab-plants" hidden>
     <section class="panel p-due" aria-labelledby="h-plant-due">
-      <h2 class="p-title" id="h-plant-due">今日あげる</h2>
+      <h2 class="p-title" id="h-plant-due">みずやり<button type="button" class="p-add" id="plant-due-menu" aria-label="植物の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="plant-due"></ul>
     </section>
     <section class="panel p-later" aria-labelledby="h-plant-later">
-      <h2 class="p-title" id="h-plant-later">これから</h2>
+      <h2 class="p-title" id="h-plant-later">これから<button type="button" class="p-add" id="plant-later-menu" aria-label="植物の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="plant-later"></ul>
     </section>
   </div>
 
   <div class="view plants" id="v-cats" role="tabpanel" aria-labelledby="tab-cats" hidden>
     <section class="panel p-due" aria-labelledby="h-cat-due">
-      <h2 class="p-title" id="h-cat-due">いまやる</h2>
+      <h2 class="p-title" id="h-cat-due">いまやる<button type="button" class="p-add" id="cat-due-menu" aria-label="ねこの世話の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="cat-due"></ul>
     </section>
     <section class="panel p-later" aria-labelledby="h-cat-later">
-      <h2 class="p-title" id="h-cat-later">これから</h2>
+      <h2 class="p-title" id="h-cat-later">これから<button type="button" class="p-add" id="cat-later-menu" aria-label="ねこの世話の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="cat-later"></ul>
     </section>
     <section class="panel p-food" aria-labelledby="h-food">
@@ -594,7 +634,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
   <div class="view shop" id="v-shop" role="tabpanel" aria-labelledby="tab-shop" hidden>
     <section class="panel p-shop" aria-labelledby="h-shop">
-      <h2 class="p-title" id="h-shop">買い物リスト<button type="button" class="p-add" id="shop-add" aria-label="買い物を追加" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></h2>
+      <h2 class="p-title" id="h-shop">買い物リスト<button type="button" class="p-add" id="shop-add" aria-label="買い物の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="shop-list"></ul>
     </section>
   </div>
@@ -621,18 +661,51 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   </form>
 </div>
 
+<dialog id="task-menu" aria-label="タスクの操作">
+  <button type="button" id="menu-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>編集</button>
+  <button type="button" id="menu-add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>追加</button>
+</dialog>
 <div class="settings" id="add-box" hidden>
   <form class="sheet" id="add-form" autocomplete="off">
     <div class="sheet-head">
       <h2>タスクを追加</h2>
       <button type="button" id="add-cancel" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
+    <div id="edit-list" hidden></div>
     <label for="add-text">やること
       <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例: おしりふきを買う">
+    </label>
+    <label for="add-who">担当
+      <span class="who-select">
+        <select id="add-who"><option value="">ふたり</option><option>妻</option><option>夫</option></select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
     </label>
     <label for="add-due">期限
       <input type="date" id="add-due">
     </label>
+    <label for="add-memo">条件メモ（任意）
+      <input type="text" id="add-memo" maxlength="200" placeholder="例：書類が届いたら">
+    </label>
+    <fieldset id="care-fields" hidden disabled>
+      <label for="care-name"><span id="care-label"></span><input id="care-name" maxlength="200" required></label>
+      <label for="care-group">置き場所（任意）
+        <input id="care-group" list="care-groups" maxlength="200" placeholder="未設定">
+        <datalist id="care-groups"></datalist>
+      </label>
+      <div class="care-interval">
+        <label for="care-every">間隔<input type="number" id="care-every" inputmode="numeric" min="1" max="999" required></label>
+        <label for="care-unit">単位
+          <span class="who-select">
+            <select id="care-unit"><option value="d">日ごと</option><option value="h">時間ごと</option><option value="">指定なし</option></select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+        </label>
+      </div>
+      <label for="care-last"><span id="care-last-label"></span><input type="date" id="care-last"></label>
+      <label for="care-time" hidden>前回の時刻（任意）<input type="time" id="care-time"></label>
+      <p>間隔と前回の記録で表示先が決まります。</p>
+    </fieldset>
     <div class="msg" id="add-msg"></div>
     <div class="row">
       <button type="submit" class="primary" id="add-submit">追加</button>
@@ -875,10 +948,9 @@ if (window.ResizeObserver){
     }, 100);
   }).observe($('#task-list').parentNode);
 }
-// まだ使えないときの一言: Cloudflare 版でない、設定がない、読み込み中
+// 初回読み込み中は renderLoading で各カードを描く。
 function unavailable(v, envName){
-  if (isDemo) return v ? '' : '読み込み中…';
-  if (mode !== 'server') return '読み込み中…';
+  if (!isDemo && mode !== 'server') return 'データを取得できませんでした';
   if (!v) return 'Cloudflare に ' + envName + ' を設定すると出ます';
   return '';
 }
@@ -1358,9 +1430,9 @@ function flushWho(leaving){
 window.addEventListener('pagehide', function(){ flushWho(true); });
 document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') flushWho(true); });
 
-/* ---------- タスクを追加する ---------- */
+/* ---------- タスクの追加・編集 ---------- */
 // tasks.md は、やることを見出しなしで頭から並べ、買い物だけ最後の「## 買い物」の下に置く（family-tasks の README）。
-// ダッシュボードの＋は見出しの前の最後に、買い物タブの＋は「## 買い物」の下に足す
+// 通常のタスクは見出しの前の最後に、買い物は「## 買い物」の下に足す
 var adding = false;
 var ADD_ERR = { empty_text:'やることを入れてください', text_too_long:'40字までにしてください', bad_due:'期限の日付が正しくありません',
   bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります',
@@ -1399,12 +1471,13 @@ function drawMonth(year, month){
 }
 function chooseDate(value){
   dateField.value = value;
+  if (dateField.id === 'care-last') syncCareFields();
   syncDateButton(dateField);
   calendar.close();
 }
 if (calendar.showModal){
   for (var m = 0; m < 12; m++) calMonth.add(new Option((m+1)+'月', m));
-  [$('#birthday'), $('#add-due')].forEach(function(field){
+  [$('#birthday'), $('#add-due'), $('#care-last')].forEach(function(field){
     var button = document.createElement('button'), label = field.parentNode;
     button.type = 'button'; button.className = 'date-open'; button.id = field.id+'-open';
     button.setAttribute('aria-haspopup', 'dialog');
@@ -1413,7 +1486,7 @@ if (calendar.showModal){
     button.onclick = function(){
       dateField = field;
       var d = field.value ? new Date(ymdDay(field.value)) : new Date();
-      $('#cal-title').textContent = field.id === 'birthday' ? '誕生日' : '期限';
+      $('#cal-title').textContent = field.id === 'birthday' ? '誕生日' : field.id === 'care-last' ? '前回の記録' : '期限';
       drawMonth(d.getFullYear(), d.getMonth());
       calendar.showModal();
       (calendar.querySelector('[aria-pressed=true]') || calendar.querySelector('[aria-current=date]') || calYear).focus();
@@ -1441,7 +1514,7 @@ function closeOnBackdrop(box, close){
   var startedOutside = false;
   function outside(e){
     if (e.target !== box) return false;
-    if (box !== calendar) return true;
+    if (box.tagName !== 'DIALOG') return true;
     var r = box.getBoundingClientRect();
     return e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom;
   }
@@ -1454,29 +1527,105 @@ function closeOnBackdrop(box, close){
 closeOnBackdrop(calendar, function(){ calendar.close(); });
 closeOnBackdrop($('#settings'), closeSettings);
 closeOnBackdrop($('#add-box'), closeAdd);
-function openAdd(e){
-  addFrom = e.currentTarget;
-  $('#add-text').value = ''; $('#add-due').value = ''; $('#add-msg').textContent = '';
-  syncDateButton($('#add-due'));
-  $('#add-box h2').textContent = addFrom.id === 'later-add' ? '「これから」に追加' : addFrom.id === 'task-add' ? '「いまやる」に追加' : '買うものを追加';
+var taskMenu = $('#task-menu'), editing = null, editingCare = null;
+closeOnBackdrop(taskMenu, function(){ taskMenu.close(); });
+function placeTaskMenu(){
+  if (!taskMenu.open) return;
+  var r = addFrom.getBoundingClientRect(), h = taskMenu.offsetHeight;
+  taskMenu.style.left = Math.max(8, r.right-taskMenu.offsetWidth)+'px';
+  taskMenu.style.top = Math.max(8, r.bottom+h+16 <= innerHeight ? r.bottom+8 : r.top-h-8)+'px';
+}
+window.addEventListener('resize', placeTaskMenu);
+function editableItems(){
+  if (editingCare){
+    var c = editingCare, items = c.data.items;
+    return Array.from(addFrom.closest('.panel').querySelectorAll('.plant:not(.checking)'), function(row){
+      return items.find(function(it){ return careKey(it) === row.dataset.key; });
+    }).filter(Boolean);
+  }
+  var rows = addFrom.closest('.panel').querySelectorAll('.task:not(.checking)');
+  return Array.prototype.map.call(rows, function(row){ return taskByKey(row.getAttribute('data-key')); }).filter(Boolean);
+}
+document.querySelectorAll('.p-add').forEach(function(btn){
+  btn.onclick = function(){
+    addFrom = btn;
+    editingCare = btn.closest('#v-plants') ? care.plants : btn.closest('#v-cats') ? care.cats : null;
+    $('#menu-edit').disabled = !editableItems().length;
+    taskMenu.setAttribute('aria-label', btn.getAttribute('aria-label'));
+    taskMenu.showModal(); placeTaskMenu();
+  };
+});
+taskMenu.onkeydown = function(e){
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    (document.activeElement === $('#menu-add') && !$('#menu-edit').disabled ? $('#menu-edit') : $('#menu-add')).focus();
+  }
+};
+function showEditor(picking){
+  $('#edit-list').hidden = !picking;
+  document.querySelectorAll('#add-form > label').forEach(function(el){ el.hidden = picking || !!editingCare; });
+  $('#care-fields').hidden = $('#care-fields').disabled = picking || !editingCare;
+  $('#add-form .row').hidden = picking;
   $('#add-box').hidden = false; gear.classList.remove('show');
-  setTimeout(function(){ $('#add-text').focus(); }, 50);
+  $('#add-msg').textContent = '';
+}
+$('#menu-add').onclick = function(){ taskMenu.close(); openAdd(null); };
+$('#menu-edit').onclick = function(){
+  taskMenu.close();
+  var items = editableItems(), list = $('#edit-list');
+  if (!items.length) return;
+  if (!editingCare){
+    if (isDemo){ tasks.items = viewItems(); moveOps = []; }
+    else flushWho(false);
+  }
+  list.textContent = '';
+  items.forEach(function(it){
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = editingCare ? it.name + (editingCare === care.plants && it.group ? '（'+it.group+'）' : '') : it.text;
+    if (it.parent != null) b.className = 'subtask';
+    var parent = it.parent != null && taskView.find(function(t){ return t.line === it.parent; });
+    b.onclick = function(){ openAdd(it, parent); };
+    list.appendChild(b);
+  });
+  $('#add-box h2').textContent = '編集する項目を選択';
+  showEditor(true); list.firstChild.focus();
+};
+$('#edit-list').onkeydown = function(e){
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  var next = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling;
+  if (next) next.focus();
+};
+function openAdd(it, parent){
+  if (editingCare) return openCareEditor(editingCare, it);
+  editing = it ? { line:it.line, text:it.text, group:it.group, under:parent ? parent.text : '', who:it.who || '', due:it.due || null, memo:it.memo || '', later:!!it.later } : null;
+  showEditor(false);
+  $('#add-text').value = it ? it.text : '';
+  $('#add-due').value = it && it.due || '';
+  $('#add-who').value = it && it.who || '';
+  $('#add-memo').value = it && it.memo || '';
+  $('#add-submit').textContent = it ? '保存' : '追加';
+  syncDateButton($('#add-due'));
+  $('#add-box h2').textContent = it ? (it.group === '買い物' ? '買うものを編集' : 'タスクを編集') :
+    addFrom.id === 'later-add' ? '「これから」に追加' : addFrom.id === 'task-add' ? '「いまやる」に追加' : '買うものを追加';
+  $('#add-text').focus();
 }
 function closeAdd(){ if (adding) return; $('#add-box').hidden = true; var b = addFrom || $('#task-add'); if (!b.hidden) b.focus(); }
-$('#task-add').addEventListener('click', openAdd);
-$('#later-add').addEventListener('click', openAdd);
-$('#shop-add').addEventListener('click', openAdd);
-$('#home-shop-add').addEventListener('click', openAdd);
 $('#add-cancel').addEventListener('click', closeAdd);
 $('#add-form').addEventListener('submit', function(e){
   e.preventDefault();
-  if (adding) return;
+  if (adding || !$('#edit-list').hidden) return;
+  if (editingCare) return saveCareEditor(editingCare);
   var later = addFrom === $('#later-add'), group = later || addFrom === $('#task-add') ? '' : '買い物';
   var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), due = $('#add-due').value;
+  var who = $('#add-who').value, memo = $('#add-memo').value.trim();
+  var w = / (夫|妻)$/.exec(text);
+  if (w && !who){ who = w[1]; text = text.slice(0, w.index); }
   var msg = $('#add-msg');
   if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
+  if (editing && !isDemo && (sentOps.length || moveOps.length)){ msg.textContent = '並べ替えを保存中です。少し待ってから保存してください'; return; }
   function done(err){
-    adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = '追加';
+    adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = editing ? '保存' : '追加';
     if (err){ msg.textContent = err; render(); return; }
     closeAdd(); render();
   }
@@ -1484,19 +1633,22 @@ $('#add-form').addEventListener('submit', function(e){
   if (isDemo){
     var items = tasks.items, at = items.length;
     for (var i = 0; i < items.length; i++) if ((items[i].group === '買い物') === (group === '買い物')) at = i + 1;
-    if (items.some(function(x){ return x.text === text; })) return done(ADD_ERR.duplicate);
-    var w = / (夫|妻)$/.exec(text);
-    items.splice(at, 0, { text:w ? text.slice(0, w.index) : text, who:w ? w[1] : null, due:due || null, group:group, later:later, line:1000 + items.length, sub:[] });
+    var target = editing && items.find(function(x){ return x.line === editing.line && x.text === editing.text; });
+    if (editing && !target) return done(TASK_WRITE_ERR.conflict);
+    if (items.some(function(x){ return x !== target && x.text === text; })) return done(ADD_ERR.duplicate);
+    var values = { text:text, who:who || null, due:due || null, memo:memo };
+    if (target) Object.assign(target, values);
+    else items.splice(at, 0, Object.assign(values, {group:group, later:later, line:1000 + items.length, sub:[]}));
     return done('');
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'add', text:text, group:group, due:due || null, later:later }) })
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:editing ? 'edit' : 'add', original:editing, text:text, who:who, memo:memo, group:group, due:due || null, later:later }) })
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
         if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
         var code = j && j.error && j.error.code;
-        if (!res.ok) throw new Error(ADD_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '追加できませんでした（' + res.status + '）');
+        if (!res.ok) throw new Error(ADD_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
       });
     })
     .then(function(){ done(''); }, function(e){ done(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
@@ -1512,10 +1664,80 @@ var care = {
     checking:'水やり済みに（タップで取り消し）', hint:'（押すと今日水やりしたことにします）' },
   cats: { id:'cat', view:'v-cats', api:'api/cats', file:'cats.md', env:'CATS_GITHUB_PATH', unit:'件', noun:'猫の世話',
     emptyDue:'いまやることはありません', emptyFile:'cats.md に世話がありません',
-    checking:'済みに（タップで取り消し）', hint:'（押すと、いまやったことにします）', noGroup:true } // 猫はハチだけなので見出し（猫の名前）は出さない
+    checking:'済みに（タップで取り消し）', hint:'（押すと、いまやったことにします）' }
 };
 Object.keys(care).forEach(function(k){ var c = care[k]; c.kind = k; c.data = null; c.pend = {}; c.msg = ''; c.msgTimer = null; c.focus = ''; });
 function careKey(p){ return p.line + '\t' + p.name; }
+function syncCareFields(){
+  $('#care-every').disabled = !$('#care-unit').value;
+  var time = $('#care-time');
+  time.parentNode.hidden = time.disabled = !$('#care-last').value || (editingCare === care.plants && !time.value);
+}
+$('#care-unit').onchange = $('#care-last').onchange = syncCareFields;
+function openCareEditor(c, it){
+  editing = it ? Object.assign({}, it) : null;
+  showEditor(false);
+  var plant = c === care.plants, groups = Array.from(new Set(c.data.items.map(function(p){ return p.group; })));
+  $('#add-box h2').textContent = c.noun + (it ? 'を編集' : 'を追加');
+  $('#care-label').textContent = plant ? '植物の名前' : '世話の内容';
+  $('#care-name').placeholder = plant ? '例：パキラ' : '例：水換え';
+  $('#care-name').value = it ? it.name : '';
+  $('#care-group').parentNode.hidden = !plant;
+  $('#care-group').value = it ? it.group : groups.length === 1 ? groups[0] : '';
+  $('#care-groups').textContent = '';
+  groups.forEach(function(g){ if (g) $('#care-groups').appendChild(new Option(g, g)); });
+  $('#care-every').value = it ? it.every || '' : '';
+  $('#care-unit').value = it && !it.every ? '' : it && it.unit || 'd';
+  $('#care-unit').querySelector('[value=h]').disabled = plant && !(it && it.unit === 'h');
+  $('#care-last-label').textContent = plant ? '前回の水やり日（任意）' : '前回のお世話日（任意）';
+  $('#care-last').value = it && it.last || '';
+  $('#care-time').value = it && it.time || '';
+  syncDateButton($('#care-last')); syncCareFields();
+  $('#add-submit').textContent = it ? '保存' : '追加';
+  $('#care-name').focus();
+}
+function saveCareEditor(c){
+  var msg = $('#add-msg'), submit = $('#add-submit'), unit = $('#care-unit').value;
+  var values = { name:$('#care-name').value.trim().replace(/\s+/g,' '), group:$('#care-group').value.trim().replace(/\s+/g,' '),
+    unit:unit || null, every:unit ? Number($('#care-every').value) : null, last:$('#care-last').value || null,
+    time:$('#care-time').disabled ? null : $('#care-time').value || null };
+  if (!values.name){ msg.textContent = $('#care-label').textContent+'を入力してください'; return; }
+  var errors = { duplicate:'同じグループに同じ名前の項目があります', bad_care:'名前やグループの記号、登録件数を確認してください',
+    conflict:'ほかの端末で変更されました。一度閉じて選び直してください', bad_request:'入力内容を確認してください' };
+  if (c.data.items.some(function(p){ return (!editing || p.line !== editing.line) && p.group === values.group && p.name === values.name; })){
+    msg.textContent = errors.duplicate; return;
+  }
+  function finish(error){
+    adding = submit.disabled = false;
+    submit.textContent = editing ? '保存' : '追加';
+    if (error) msg.textContent = error;
+    else closeAdd();
+    render();
+  }
+  if (isDemo){
+    if (editing){
+      var target = c.data.items.find(function(p){ return p.line === editing.line; });
+      if (!target) return finish(errors.conflict);
+      Object.assign(target, values);
+    } else {
+      values.line = c.data.items.reduce(function(n, p){ return Math.max(n, p.line+1); }, 0);
+      c.data.items.push(values);
+    }
+    return finish();
+  }
+  adding = submit.disabled = true; submit.textContent = '保存中…'; msg.textContent = '';
+  fetch(c.api, { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+    headers:{'content-type':'application/json'}, body:JSON.stringify(Object.assign({action:editing ? 'edit' : 'add', original:editing}, values)) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') return finish('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j[c.kind]) c.data = j[c.kind];
+        var code = j.error && j.error.code;
+        finish(res.ok && j.ok ? '' : errors[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした');
+      });
+    }, function(){ finish('通信できませんでした。もう一度お試しください'); })
+    .catch(function(){ finish('保存結果を確認できませんでした'); });
+}
 function careLast(p){ var d = ymdDay(p.last); if (d == null) return null; if (p.time){ var m = /^(\d{2}):(\d{2})$/.exec(p.time); if (m) d += +m[1] * HOUR + +m[2] * MIN; } return d; }
 function addDay(t, n){ var d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
 // いつごろの記録か: 「3時間前（8:30）」「2日前（12/9）」
@@ -1548,6 +1770,7 @@ function renderCare(c, now){
   keepTop(dueList); keepTop(laterList);
   dueList.textContent = ''; laterList.textContent = '';
   var why = unavailable(c.data, 'TASKS_GITHUB_REPO');
+  $('#' + c.id + '-due-menu').hidden = $('#' + c.id + '-later-menu').hidden = !!(why || c.data.error);
   if (why){ addLi(dueList, 'msg-line', why); return; }
   if (c.data.error){
     var code = c.data.error.code;
@@ -1569,7 +1792,10 @@ function renderCare(c, now){
   function draw(list, rows){
     var group = null;
     rows.forEach(function(r){
-      if (r.p.group !== group){ group = r.p.group; if (group && !c.noGroup) addLi(list, 'group', group); }
+      if (r.p.group !== group){
+        group = r.p.group;
+        if (group && (c.kind === 'plants' || groups.length > 1)) addLi(list, 'group', group);
+      }
       var cls = 'plant' + (r.s.due ? (r.s.late > 0 ? ' late' : ' today') : ''), label = r.s.label;      var key = careKey(r.p), pd = c.pend[key];
       if (pd){ cls += doneCls(pd, Date.now()); if (/ gone/.test(cls)) return; }
       var el = addLi(list, cls, [['plant-name', r.p.name], ['plant-when', pd ? '' : label]]);
@@ -1887,6 +2113,23 @@ Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function
 function viewFromHash(){ var h = location.hash.slice(1); return VIEWS.indexOf(h) >= 0 ? h : ''; }
 window.addEventListener('hashchange', function(){ var h = viewFromHash(); if (h) setView(h, true); });
 
+function renderLoading(){
+  document.querySelectorAll('.p-list, #weather').forEach(function(box){
+    box.textContent = '';
+    var count = box.id === 'day-list' || box.id === 'weather' ? 2 : 3;
+    for (var i = 0; i < count; i++){
+      var row = document.createElement(box.tagName === 'UL' ? 'li' : 'div');
+      row.className = 'skeleton-row'; row.setAttribute('aria-hidden', 'true');
+      box.appendChild(row);
+    }
+  });
+  lastWxHtml = '';
+  $('#food-chart').innerHTML = '<div class="skeleton-bars" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
+  $('#food-sum').textContent = '';
+  document.querySelectorAll('.p-add').forEach(function(b){ b.hidden = true; });
+  ['feed','sleep','diaper'].forEach(function(id){ setCard(id, {title:$('#c-'+id+' .t').textContent}); });
+  renderBath(Date.now(), null);
+}
 function render(){
   var now = Date.now(), d = new Date(now), h = d.getHours();
   setClock(pad2(h) + ':' + pad2(d.getMinutes()));
@@ -1898,9 +2141,11 @@ function render(){
 
   // 知らせ: 問題があるときだけ出す
   var n = $('#notice');
+  var loading = !data && !lastErr;
+  document.querySelectorAll('.view').forEach(function(el){ el.setAttribute('aria-busy', String(loading)); });
+  if (loading){ n.parentNode.hidden = true; renderLoading(); return; }
   n.className = 'notice'; n.hidden = false;
   if (!data && lastErr){ n.classList.add('err'); n.textContent = lastErr; }
-  else if (!data){ n.classList.add('quiet'); n.textContent = '読み込み中…'; }
   else if (lastErr || now - lastOk > 10 * MIN){ n.textContent = hm(lastOk) + ' から更新できていません' + (lastErr ? '（' + lastErr + '）' : ''); }
   else n.hidden = true;
   n.parentNode.hidden = n.hidden; // 知らせがないときは行ごと消して、下に余白を残さない
@@ -2000,7 +2245,7 @@ function fail(e){
 }
 function poll(){
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   // Cloudflare 版の /api/data を読む。JSON が返らないところ（ローカルなど）では表示できない（?demo ならデモ）
   fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
     .then(function(res){
@@ -2076,7 +2321,7 @@ function demoTasks(){
     });
     return out;
   }
-  return { done:3, items:flat(byGroup([
+  return { demo:true, done:3, items:flat(byGroup([
     { text:'乳児医療証を受け取る', due:ymd(-1), group:'手続き' },
     { text:'保育園の書類をマイページに出す', memo:'子のマイナンバーカードができたら', later:true, due:null, group:'手続き' },
     { text:'出生届を出す', due:ymd(0), group:'手続き', who:'夫' },
@@ -2149,7 +2394,7 @@ function revealGear(focus){
 document.addEventListener('pointermove', function(){ revealGear(false); });
 document.addEventListener('touchstart', function(){ revealGear(false); }, { passive:true });
 document.addEventListener('keydown', function(e){
-  if (calendar.open) return;
+  if (calendar.open || taskMenu.open) return;
   if (drag){ if (e.key === 'Escape') endDrag(false); e.preventDefault(); return; }
   if (!$('#settings').hidden){ if (e.key === 'Escape') closeSettings(); return; }
   if (!$('#add-box').hidden){ if (e.key === 'Escape') closeAdd(); return; }
@@ -2182,7 +2427,7 @@ document.addEventListener('keydown', function(e){
   }
   // 植物・猫では上下で選ぶ（今やる → これから の順）
   if ((view === 'plants' || view === 'cats') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var prow = Array.prototype.slice.call(document.querySelectorAll('#v-' + view + ' .plant'));
+    var prow = Array.prototype.slice.call($('#v-' + view).querySelectorAll('.plant, .p-add:not([hidden])'));
     if (prow.length){
       e.preventDefault();
       var pat = prow.indexOf(document.activeElement);

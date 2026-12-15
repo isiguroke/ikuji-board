@@ -280,7 +280,7 @@ async function getGithubFile(cfg, key, parse) {
 // 1行1つ。💧N / 🔁N日 は何日おきか、🔁N時間 は何時間おきか。📅は最後にした日（時刻つきでもよい。なければ「今やる」）。
 // 間隔の書いていない行は「前回からどれだけたったか」だけを出す。見出しは置き場所・猫の名前。
 // 返す1件: { name, every, unit: 'd' | 'h' | null, last: 'YYYY-MM-DD' | null, time: 'HH:MM' | null, group, line }
-export function parseCare(text) {
+export function parseCare(text, headings = null) {
   const items = [];
   let group = '', inCode = false;
   const lines = splitLines(text);
@@ -289,7 +289,7 @@ export function parseCare(text) {
     if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; continue; }
     if (inCode) continue;
     const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-    if (h) { group = plain(h[1]); continue; }
+    if (h) { group = plain(h[1]); if (headings) headings.push({ group, line:i }); continue; }
     const m = /^\s*[-*+]\s+(?!\[[ xX]\]\s)(.*)$/.exec(line);
     if (!m) continue;
     const p = careParts(m[1]);

@@ -58,6 +58,13 @@ export async function onRequestPost({ request, env }) {
       (c.before != null && typeof c.before !== 'string') || (c.after != null && typeof c.after !== 'string') || (c.before != null && c.after != null);
     if (!list.length || list.length > 30 || list.some(bad)) return json({ error: { code: 'bad_request' } }, 400);
     change = setWhoMany(list);
+  } else if (body && body.action === 'edit') {
+    const old = body.original;
+    if (!old || !Number.isInteger(old.line) || typeof old.text !== 'string' || typeof old.under !== 'string' ||
+        typeof body.memo !== 'string' || !['', '夫', '妻'].includes(body.who)) return json({ error: { code: 'bad_request' } }, 400);
+    const edit = checkAdd(body);
+    if (edit.error) return json(edit, 400);
+    change = editTask(old, edit);
   } else if (body && body.action === 'add') {
     const add = checkAdd(body);
     if (add.error) return json(add, 400);
@@ -244,12 +251,47 @@ export function checkAdd(body) {
     due = body.due;
   }
   if ((body.later !== undefined && typeof body.later !== 'boolean') || (body.later && group)) return { error: { code: 'bad_request' } };
-  const line = '- [ ] ' + (body.later ? LATER_PREFIX : '') + text + (due ? ' 📅 ' + due : '');
+  if (body.who != null && !['', '夫', '妻'].includes(body.who)) return { error: { code: 'bad_request' } };
+  if (body.memo != null && (typeof body.memo !== 'string' || /[\r\n]/.test(body.memo) || body.memo.length > 200)) return { error: { code: 'bad_memo' } };
+  const memo = (body.memo || '').trim();
+  const line = '- [ ] ' + (body.later ? LATER_PREFIX : '') + text + (body.who ? ' ' + body.who : '') +
+    (due ? ' 📅 ' + due : '') + (memo ? ' ⏳ ' + memo : '');
   // 足した行をボードが読むと同じ文字・同じ期限になるか（記号や日付が入っていると変わる）
   // 末尾の「 夫」「 妻」は担当として読まれるので、名前＋担当で比べる
   const back = parseTasks((group ? '## ' + group + '\n' : '') + line).items[0];
-  if (!back || back.text + (back.who ? ' ' + back.who : '') !== text || back.due !== due) return { error: { code: 'bad_text' } };
-  return { text, name: back.text, group, due, line };
+  if (!back || back.text + (back.who ? ' ' + back.who : '') !== text + (body.who ? ' ' + body.who : '') ||
+      back.due !== due || (back.memo || '') !== memo) return { error: { code: 'bad_text' } };
+  return { text, name: back.text, group, due, line, memo, who: back.who };
+}
+
+// 編集開始後に別の端末が変更した行は上書きしない。子の字下げと分類は元の行に従う。
+export function editTask(old, edit) {
+  return (lines, before) => {
+    const it = findItem(before, old.line, old.text, old.under);
+    const conflict = { error: { code: 'conflict' } };
+    if (!it || it.group !== old.group || it.due !== old.due || (it.who || '') !== old.who ||
+        (it.memo || '') !== old.memo || !!it.later !== old.later) return conflict;
+    if (it.text !== edit.name && before.items.some(x => x.text === edit.name)) return { error: { code: 'duplicate' } };
+    const line = lines[it.line], prefix = ANY_TASK.exec(line)?.[0];
+    if (!prefix) return conflict;
+    const original = splitTaskMemo(line.slice(prefix.length + (it.later ? LATER_PREFIX.length : 0)));
+    const suffix = edit.memo === (it.memo || '') ? original.suffix : splitTaskMemo(edit.line).suffix;
+    let body = original.body;
+    if (it.text !== edit.name || it.who !== edit.who || it.due !== edit.due) {
+      const rawName = body.replace(DUE_IN, ' ').replace(WHO_END, '').trim();
+      body = (it.text === edit.name ? rawName : edit.name) + (edit.who ? ' ' + edit.who : '') +
+        (edit.due ? ' 📅 ' + edit.due : '');
+    }
+    const next = prefix + (it.later ? LATER_PREFIX : '') + body + suffix;
+    if (line === next) return { unchanged: true };
+    const copy = lines.slice();
+    copy[it.line] = next;
+    const back = parseTasks(copy.join('\n')).items.find(x => x.line === it.line);
+    if (!back || back.text !== edit.name || back.who !== edit.who || back.due !== edit.due ||
+        (back.memo || '') !== edit.memo || back.parent !== it.parent || back.later !== it.later) return conflict;
+    lines[it.line] = next;
+    return { message: 'タスク: ' + edit.name + ' を編集（ボードから）' };
+  };
 }
 
 // 追加する: 見出しの中の最後のタスク（なければ見出し）の次の行に足す
