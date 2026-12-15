@@ -265,7 +265,7 @@ body.dragging, body.dragging * { cursor:grabbing !important }
 .who-head.empty { max-height:0; margin-top:0; padding-bottom:0; opacity:0; overflow:hidden }
 body.dragging .who-head.empty { max-height:3em; margin-top:1.5em; padding-bottom:.5em; opacity:1 }
 body.dragging .who-head.empty:first-child { margin-top:.5em }
-body:not(.dragging) .who-head.empty:first-child + .who-head { margin-top:.5em }
+body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { margin-top:.5em }
 /* 落ちる先の欄: 見出しのピクトグラムと線を明るくする */
 .who-head.drop, .who-head.drop .who-sq { color:var(--ink) }
 .who-head.drop::after { background:var(--ink-2) }
@@ -928,15 +928,13 @@ function renderTasks(now){
   function isShop(it){ return topOf(it).group === '買い物'; }
   function secOf(it){ return whoOf(topOf(it)); }
   // やることは、担当なし（ふたり）→ 妻（ママ）→ 夫（パパ）の順に分ける。子は親の欄。買い物は担当で分けない
-  var secs = {}, todoN = 0, shop = [], later = [];
-  WHO_ORDER.forEach(function(w){ secs[w] = []; });
+  var nowItems = [], shop = [], later = [];
   items.forEach(function(it){
     if (isShop(it)) shop.push(it);
     else if (topOf(it).later) later.push(it);
-    else { secs[secOf(it)].push(it); todoN++; }
+    else nowItems.push(it);
   });
   // 欄の中は、期限のあるタスクを期限の近い順に上へ（同じ日はファイルの順）、期限のないタスクはその下にファイルの順で。子は親と一緒に動く
-  WHO_ORDER.forEach(function(w){ secs[w] = byDue(secs[w]); });
   function byDue(list){
     var blocks = [];
     list.forEach(function(it){
@@ -956,17 +954,19 @@ function renderTasks(now){
   draw(slist, shop, null);
   draw(homeShop, shop, null);
   homeShop.parentNode.hidden = !homeShop.childElementCount;
-  $('#task-count').textContent = todoN+'件';
-  $('#later-count').textContent = later.length+'件';
-  if (!todoN) addLi(list, 'stage-empty', 'ここにタスクをドラッグして移動');
-  // 担当の欄ごとに、頭にピクトグラムの見出し。空の欄の見出しはふだんは畳んでおき、ドラッグしているあいだだけ開いて落とせるようにする
-  WHO_ORDER.forEach(function(w){
-    var h = whoHead(list, w);
-    if (!secs[w].length) h.classList.add('empty');
-    draw(list, secs[w], w);
-  });
-  if (!later.length) addLi(laterList, 'stage-empty', 'ここにタスクをドラッグして移動');
-  draw(laterList, byDue(later), '');
+  // 両カードで担当の順と見出しを揃え、空の担当欄はドラッグ中だけ開く。
+  function drawCard(box, rows, count){
+    count.textContent = rows.length+'件';
+    if (!rows.length) addLi(box, 'stage-empty', 'ここにタスクをドラッグして移動');
+    WHO_ORDER.forEach(function(w){
+      var section = rows.filter(function(it){ return secOf(it) === w; });
+      var h = whoHead(box, w);
+      if (!section.length) h.classList.add('empty');
+      draw(box, byDue(section), w);
+    });
+  }
+  drawCard(list, nowItems, $('#task-count'));
+  drawCard(laterList, later, $('#later-count'));
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
   done();
 
@@ -1213,11 +1213,11 @@ function startDrag(x, y){
   var hole = document.createElement('li'); hole.className = 'drag-hole'; hole.style.height = h + 'px';
   li.parentNode.insertBefore(hole, li);
   rows.forEach(function(row){ row.classList.add('drag-away'); });
-  var section = it.later ? 'later' : whoOf(it);
+  var section = li.parentNode.querySelectorAll('[data-who]')[WHO_ORDER.indexOf(whoOf(it))];
   // すき間がカードを移っても、指の下で移動先がずれないよう高さを保つ。
   ['.p-tasks','.p-tasks-later'].forEach(function(sel){
     var panel = $(sel);
-    panel.style.height = panel.getBoundingClientRect().height+'px';
+    if (!panel.classList.contains('folded')) panel.style.minHeight = panel.getBoundingClientRect().height+'px';
   });
   drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
@@ -1234,12 +1234,12 @@ function moveDrag(x, y){
   // 欄: 指の高さより上にある、いちばん下の見出し。
   // 場所: 期限のあるタスクは、その欄の期限の順の位置（指の高さによらない）。
   // 期限のないタスクは、その欄の期限のないタスクのうち、指が上半分より上にある最初のタスクの前（なければ欄の最後）
-  var heads = list.querySelectorAll('[data-who]'), to = later ? 'later' : drag.who, head = heads[WHO_ORDER.indexOf(to)];
-  if (!later && list.offsetParent && y >= list.getBoundingClientRect().top){
-    for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y){ to = heads[i].getAttribute('data-who'); head = heads[i]; }
+  var heads = list.querySelectorAll('[data-who]'), head = heads[WHO_ORDER.indexOf(drag.who)];
+  if (list.offsetParent && y >= list.getBoundingClientRect().top){
+    for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y) head = heads[i];
   }
   var ref = null;
-  for (var n = later ? list.firstElementChild : head.nextElementSibling; n; n = n.nextElementSibling){
+  for (var n = head.nextElementSibling; n; n = n.nextElementSibling){
     if (n.hasAttribute('data-who')){ ref = n; break; }
     if (!n.classList.contains('task') || n.classList.contains('child') || n.classList.contains('drag-away')) continue;
     var due = n.getAttribute('data-due') || '';
@@ -1251,10 +1251,9 @@ function moveDrag(x, y){
     var b = n.getBoundingClientRect();
     if (y < b.top + b.height / 2){ ref = n; break; }
   }
-  if (to !== drag.to || ref !== drag.ref){
-    var sec = to !== drag.to;
-    drag.to = to; drag.ref = ref; moveHole(ref);
-    if (sec) markHead();
+  if (head !== drag.to || ref !== drag.ref){
+    drag.to = head; drag.ref = ref; moveHole(ref);
+    markHead();
   }
   // 縦長の画面では一覧ではなくダッシュボード全体がスクロールする。
   cancelAnimationFrame(drag.scrollFrame);
@@ -1267,14 +1266,15 @@ function moveDrag(x, y){
   });
 }
 function markHead(){
-  $('.p-tasks').classList.toggle('drop', drag.to !== 'later');
-  $('.p-tasks-later').classList.toggle('drop', drag.to === 'later');
-  var heads = $('#task-list').querySelectorAll('[data-who]');
-  for (var j = 0; j < heads.length; j++) heads[j].classList.toggle('drop', heads[j].getAttribute('data-who') === drag.to);
+  var later = drag.to.parentNode === $('#later-list');
+  $('.p-tasks').classList.toggle('drop', !later);
+  $('.p-tasks-later').classList.toggle('drop', later);
+  var heads = document.querySelectorAll('.dash-lists [data-who]');
+  for (var j = 0; j < heads.length; j++) heads[j].classList.toggle('drop', heads[j] === drag.to);
 }
 // すき間を ref の前（null なら最後）へ移す。新しいすき間は開き、古いすき間は閉じる
 function moveHole(ref){
-  var list = drag.to === 'later' ? $('#later-list') : $('#task-list'), old = drag.hole, hole = document.createElement('li');
+  var list = drag.to.parentNode, old = drag.hole, hole = document.createElement('li');
   hole.className = 'drag-hole'; hole.style.height = '0px';
   list.insertBefore(hole, ref);
   hole.getBoundingClientRect(); // 0 の高さを一度描いてから開く
@@ -1285,7 +1285,7 @@ function moveHole(ref){
 }
 // すき間の場所を、すぐ下のタスクの前（before）か、すぐ上のタスクの後ろ（after）として書く。欄が空なら場所は変えない
 function holeOp(d){
-  var op = { key:d.key, line:d.line, text:d.text, who:d.to === 'later' ? d.who : d.to, later:d.to === 'later' };
+  var op = { key:d.key, line:d.line, text:d.text, who:d.to.getAttribute('data-who'), later:d.to.parentNode === $('#later-list') };
   if (d.due) return op; // 期限のあるタスクは期限の順に並ぶので、場所は変えない
   function skip(n){ return n && (n.classList.contains('drag-away') || n.classList.contains('drag-hole')); }
   var n = d.hole.nextElementSibling;
@@ -1312,7 +1312,7 @@ function endDrag(ok){
       if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
       document.body.classList.remove('dragging');
       ['.p-tasks','.p-tasks-later'].forEach(function(sel){
-        $(sel).style.height = ''; $(sel).classList.remove('drop');
+        $(sel).style.minHeight = ''; $(sel).classList.remove('drop');
       });
       if (op) addOp(op); else render();
     }, MOVE_MS);
