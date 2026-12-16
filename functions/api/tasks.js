@@ -86,8 +86,8 @@ export async function commitFile(cfg, change, parse, remember, key) {
     const before = parse(file.text);
     const lines = splitLines(file.text);
     const r = change(lines, before);
-    if (r.error) { remember(before); return json({ error: r.error, [key]: before }, 409); }
-    if (r.unchanged) { remember(before); return json({ ok: true, [key]: before }, 200); }
+    if (r.error) { await remember(before, cfg); return json({ error: r.error, [key]: before }, 409); }
+    if (r.unchanged) { await remember(before, cfg); return json({ ok: true, [key]: before }, 200); }
     const eol = /\r\n/.test(file.text) ? '\r\n' : '\n';
     const text = lines.join(eol);
     // 書き換えで行が消えたり空になったりしていないか、念のため確かめる
@@ -104,7 +104,7 @@ export async function commitFile(cfg, change, parse, remember, key) {
     }).catch(() => null);
     if (res && res.ok) {
       const after = parse(text);
-      remember(after);
+      await remember(after, cfg);
       return json({ ok: true, [key]: after }, 200);
     }
     if (res && (res.status === 409 || res.status === 422) && attempt === 0) continue; // sha が古い

@@ -21,7 +21,7 @@ export const onRequestPost = careHandler({
   message: (name) => '植物: ' + name + 'に水やり',
 });
 
-// opt: { config(env), remember(value), key: 返す JSON の名前, withTime: 時刻まで書くか, message(name) }
+// opt: { config(env), remember(value, cfg), key: 返す JSON の名前, withTime: 時刻まで書くか, message(name) }
 export function careHandler(opt) {
   return async ({ request, env }) => {
     // ほかのサイトから送らせないよう、同じページからの JSON だけを受け付ける

@@ -35,7 +35,7 @@ const MAX_TASKS = 100;
 const DAY = 86400000;
 
 // 同じ実行環境が続くあいだだけ使う、メモリ上のキャッシュ
-const memo = { amedas: null, amedasTable: null, piyolog: null, calendar: null, tasks: null, plants: null, cats: null, food: null, weather: null, birthday: null, certs: null };
+const memo = { amedas: null, amedasTable: null, weather: null, birthday: null, certs: null, daily: null, shared: {} };
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
@@ -137,20 +137,17 @@ async function getPiyolog(env) {
   const url = (env.PIYOLOG_FEED_URL || '').trim();
   if (!url) return { error: { code: 'not_configured' } };
   if (!PIYOLOG_RE.test(url)) return { error: { code: 'bad_feed_url' } };
-  const hit = memo.piyolog;
-  if (hit && Date.now() - hit.at < PIYOLOG_TTL) return hit.value;
-  let value;
-  try {
-    const res = await fetch(url, { headers: { accept: 'application/json' } });
-    const body = await res.json().catch(() => null);
-    if (res.ok && body && Array.isArray(body.records)) value = body;
-    else value = { error: { code: (body && body.error && body.error.code) || 'http_' + res.status } };
-  } catch (e) {
-    value = { error: { code: 'fetch_failed' } };
-  }
-  // 失敗も短く覚えておき、ぴよログに連続で問い合わせない
-  memo.piyolog = { at: Date.now(), value };
-  return value;
+  // 実行単位が複数あっても1分に1回になるよう、共有の置き場所で数える。失敗も覚えておき、連続で問い合わせない
+  return refresh(await sharedStore('piyolog', url), PIYOLOG_TTL, async () => {
+    try {
+      const res = await fetch(url, { headers: { accept: 'application/json' } });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body && Array.isArray(body.records)) return body;
+      return { error: { code: (body && body.error && body.error.code) || 'http_' + res.status } };
+    } catch (e) {
+      return { error: { code: 'fetch_failed' } };
+    }
+  });
 }
 
 /* ---------- カレンダー ---------- */
@@ -220,27 +217,34 @@ export function icsStamp(text) {
   return max;
 }
 
-// 置き場所。Cache API があればそれを、なければ（手元のテストなど）メモリを使う。
-// キーにはアドレスそのものではなく、そのハッシュを使う（非公開アドレスをキャッシュのキーに出さない）
-async function calStore(url) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
-  const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+function calStore(url) { return sharedStore('calendar', url, (v) => typeof v.text === 'string'); }
+
+// 実行単位をまたいで共有する置き場所。Cache API（同じデータセンターの実行単位で共有）と、この実行単位のメモリの両方に置き、
+// 読むときは新しいほう（checked か at が大きいほう）を使う。Cache API が使えない・置けないときもメモリで動く。
+// キーには名前とアドレスのハッシュを使う（非公開アドレスをキャッシュのキーに出さない）
+async function sharedStore(name, id, ok = () => true) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  const local = (memo.shared = memo.shared || {}), slot = name + '/' + hex;
   const cache = typeof caches !== 'undefined' && caches.default;
-  if (!cache) {
-    memo.calendar = memo.calendar || {};
-    return { get: async () => memo.calendar[id] || null, put: async (v) => { memo.calendar[id] = v; } };
-  }
-  const key = new Request('https://ikuji-board.cache/calendar/' + id);
+  const key = cache ? new Request('https://ikuji-board.cache/' + slot) : null;
+  const age = (v) => (v ? v.checked || v.at || 0 : -1);
   return {
     async get() {
-      try {
-        const res = await cache.match(key);
-        if (!res) return null;
-        const v = await res.json();
-        return v && typeof v.text === 'string' ? v : null;
-      } catch (e) { return null; }
+      let shared = null;
+      if (cache) {
+        try {
+          const res = await cache.match(key);
+          const v = res ? await res.json() : null;
+          if (v && ok(v)) shared = v;
+        } catch (e) { /* 読めなければメモリのほう */ }
+      }
+      const mine = local[slot] || null;
+      return age(shared) >= age(mine) ? shared : mine;
     },
     async put(v) {
+      local[slot] = v;
+      if (!cache) return;
       try {
         await cache.put(key, new Response(JSON.stringify(v), {
           headers: { 'content-type': 'application/json', 'cache-control': 'max-age=' + CAL_KEEP },
@@ -248,6 +252,18 @@ async function calStore(url) {
       } catch (e) { /* 置けなくても表示はできる */ }
     },
   };
+}
+
+// 読み直すあいだにボードから書き込まれた（置いてある方が読み始めより新しい）ときは、読んだ古い中身で上書きしない
+async function refresh(store, ttl, load) {
+  const hit = await store.get();
+  if (hit && Date.now() - hit.at < ttl) return hit.value;
+  const started = Date.now();
+  const value = await load();
+  const latest = await store.get();
+  if (latest && latest.at > started) return latest.value;
+  await store.put({ at: started, value });
+  return value;
 }
 
 /* ---------- タスク（GitHub のリポジトリにある Markdown のチェックリスト） ---------- */
@@ -285,11 +301,12 @@ function githubFileConfig(env, filePath) {
 export function githubErrorCode(status) {
   return status === 404 ? 'tasks_not_found' : status === 401 || status === 403 ? 'tasks_forbidden' : 'http_' + status;
 }
-// 完了にしたあとなど、読み直した結果をすぐ画面に返せるように覚え直す
-export function rememberTasks(value) { memo.tasks = { at: Date.now(), value }; }
-
-export function rememberPlants(value) { memo.plants = { at: Date.now(), value }; }
-export function rememberCats(value) { memo.cats = { at: Date.now(), value }; }
+// 完了にしたあとなど、読み直した結果を、どの実行単位からもすぐ返せるように共有の置き場所に覚え直す
+function fileStore(key, cfg) { return sharedStore(key, cfg.url + '#' + (cfg.branch || '')); }
+async function remember(key, cfg, value) { await (await fileStore(key, cfg)).put({ at: Date.now(), value }); }
+export function rememberTasks(value, cfg) { return remember('tasks', cfg, value); }
+export function rememberPlants(value, cfg) { return remember('plants', cfg, value); }
+export function rememberCats(value, cfg) { return remember('cats', cfg, value); }
 
 function getTasks(env) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks); }
 function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parseCare); }
@@ -297,18 +314,15 @@ function getCats(env) { return getGithubFile(catsConfig(env), 'cats', parseCare)
 function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood); }
 async function getGithubFile(cfg, key, parse) {
   if (!cfg || cfg.error) return cfg;
-  const hit = memo[key];
-  if (hit && Date.now() - hit.at < TASKS_TTL) return hit.value;
-  let value;
-  try {
-    const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
-    if (res.ok) value = parse(await res.text());
-    else value = { error: { code: githubErrorCode(res.status) } };
-  } catch (e) {
-    value = { error: { code: 'fetch_failed' } };
-  }
-  memo[key] = { at: Date.now(), value };
-  return value;
+  return refresh(await fileStore(key, cfg), TASKS_TTL, async () => {
+    try {
+      const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
+      if (res.ok) return parse(await res.text());
+      return { error: { code: githubErrorCode(res.status) } };
+    } catch (e) {
+      return { error: { code: 'fetch_failed' } };
+    }
+  });
 }
 
 /* ---------- 植物の水やり（plants.md）と猫の世話（cats.md）。どちらも同じリポジトリ ---------- */

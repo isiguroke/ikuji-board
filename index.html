@@ -506,6 +506,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
   .dash::-webkit-scrollbar { display:none }
   .dash .panel { overflow:visible }
+  .dash .panel.folding { overflow:clip }
+  .dash .panel.folding > * { flex-shrink:0 }
   .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "tasks" "weather" }
   .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
   .p-agenda { max-height:30vh; overflow:hidden }
@@ -1016,8 +1018,7 @@ function renderDaily(now, today){
   var days = [];
   for (var i = 6; i >= 0; i--){
     var d = new Date(now + 9 * HOUR - i * 24 * HOUR), date = d.toISOString().slice(0, 10);
-    var row = dailyRows.find(function(r){ return r.date === date; });
-    if (isDemo && i) row = {formula:5+i%3, breast:3+i%4, expressed:0, expressedMl:0, ml:480 + i*70%190, sleep:760 + i*85%210, poop:1 + i%4, pee:6 + i*3%5};
+    var row = (isDemo ? data.demoDaily : dailyRows).find(function(r){ return r.date === date; });
     if (!i && today) row = today;
     days.push({ row:row, label:i ? (d.getUTCMonth()+1) + '/' + d.getUTCDate() : '今日', value:row ? row[metric] : null });
   }
@@ -1372,7 +1373,7 @@ function commitTask(key){
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
-        if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
+        if (j && j.tasks){ tasks = j.tasks; lastWrite = Date.now(); } // 読み直したタスクで置き換える
         if (!res.ok) throw new Error(TASK_WRITE_ERR[j && j.error && j.error.code] || ERR[j && j.error && j.error.code] || '完了にできませんでした（' + res.status + '）');
       });
     })
@@ -1614,7 +1615,7 @@ function flushWho(leaving){
   req.then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
-        if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
+        if (j && j.tasks){ tasks = j.tasks; lastWrite = Date.now(); } // 読み直したタスクで置き換える
         var code = j && j.error && j.error.code;
         if (!res.ok) throw new Error(TASK_WRITE_ERR[code] || ERR[code] || '動かせませんでした（' + res.status + '）');
       });
@@ -1847,7 +1848,7 @@ $('#add-form').addEventListener('submit', function(e){
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
-        if (j && j.tasks) tasks = j.tasks; // 読み直したタスクで置き換える
+        if (j && j.tasks){ tasks = j.tasks; lastWrite = Date.now(); } // 読み直したタスクで置き換える
         var code = j && j.error && j.error.code;
         if (!res.ok) throw new Error(ADD_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
       });
@@ -1932,7 +1933,7 @@ function saveCareEditor(c){
     .then(function(res){
       if (res.type === 'opaqueredirect') return finish('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
-        if (j[c.kind]) c.data = j[c.kind];
+        if (j[c.kind]){ c.data = j[c.kind]; lastWrite = Date.now(); }
         var code = j.error && j.error.code;
         finish(res.ok && j.ok ? '' : errors[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした');
       });
@@ -2125,7 +2126,7 @@ function commitCare(c, key){
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
-        if (j && j[c.kind]) c.data = j[c.kind]; // 読み直した内容で置き換える
+        if (j && j[c.kind]){ c.data = j[c.kind]; lastWrite = Date.now(); } // 読み直した内容で置き換える
         var code = j && j.error && j.error.code;
         if (!res.ok) throw new Error(code === 'conflict' ? c.file + ' が書き換えられていたので、読み直しました' : TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
       });
@@ -2203,7 +2204,35 @@ Array.prototype.forEach.call(document.querySelectorAll('.p-fold'), function(btn)
       applyFold(btn, shut);
       render();
     }
-    if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    var panel = btn.closest('.panel');
+    var startHeight = panel.getBoundingClientRect().height;
+    if (panel.foldAnimation){
+      panel.foldAnimation.cancel();
+      panel.foldAnimation = null;
+      panel.classList.remove('folding');
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      update();
+    } else if (window.matchMedia('(max-aspect-ratio: 5/4)').matches && panel.animate){
+      // スクロール領域を越えてカードの画像がヘッダーに重ならないよう、実際の高さだけを動かす。
+      btn.setAttribute('aria-expanded', String(!shut));
+      panel.classList.remove('folded');
+      var style = getComputedStyle(panel);
+      var endHeight = shut ? btn.closest('.p-title').getBoundingClientRect().height +
+        parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) +
+        parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+        : panel.getBoundingClientRect().height;
+      panel.classList.add('folding');
+      var animation = panel.animate([{height:startHeight+'px'}, {height:endHeight+'px'}],
+        {duration:260, easing:style.getPropertyValue('--ease').trim()});
+      panel.foldAnimation = animation;
+      animation.onfinish = function(){
+        if (panel.foldAnimation !== animation) return;
+        panel.foldAnimation = null;
+        panel.classList.remove('folding');
+        update();
+      };
+    } else if (document.startViewTransition){
       document.startViewTransition(update);
     } else update();
   });
@@ -2474,11 +2503,20 @@ function fail(e){
   timer = setTimeout(poll, wait * (0.8 + Math.random() * 0.4));
   render();
 }
+// polling: 読んでいる途中か（二重に読まない）。lastWrite: ボードから書き込んで、読み直した結果を受け取った時刻
+var polling = false, lastWrite = 0;
 function poll(){
+  if (polling) return; // 読んでいる途中なら、その結果を待つ（終わったら次の回が予約される）
   clearTimeout(timer);
   if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
   // Cloudflare 版の /api/data を読む。JSON が返らないところ（ローカルなど）では表示できない（?demo ならデモ）
-  fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
+  polling = true;
+  var started = Date.now();
+  // 返事が来ないまま止まらないよう、30秒で打ち切る
+  var ctl = window.AbortController ? new AbortController() : null;
+  var stop = ctl ? setTimeout(function(){ ctl.abort(); }, 30 * 1000) : null;
+  function end(){ polling = false; clearTimeout(stop); }
+  fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual', signal:ctl ? ctl.signal : undefined })
     .then(function(res){
       // ログインの期限が切れると、Cloudflare Access のログイン画面へ転送される
       if (res.type === 'opaqueredirect'){ mode = 'server'; throw new Error('ログインの期限が切れました。ページを再読み込みしてログインしてください'); }
@@ -2490,9 +2528,12 @@ function poll(){
         if (!res.ok) throw new Error(feedError(j && j.error && j.error.code, res.status));
         cal = j.calendar || null;
         dailyRows = j.daily || [];
-        tasks = j.tasks || null;
-        care.plants.data = j.plants || null;
-        care.cats.data = j.cats || null;
+        // 読み始めたあとに書き込んでいたら、その返事のほうが新しいので、タスク・植物・猫は置き換えない
+        if (started >= lastWrite){
+          tasks = j.tasks || null;
+          care.plants.data = j.plants || null;
+          care.cats.data = j.cats || null;
+        }
         food = j.food || null;
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
@@ -2502,36 +2543,73 @@ function poll(){
         return p;
       });
     })
-    .then(succeed, fail);
+    .then(function(p){ end(); succeed(p); }, function(e){ end(); fail(e && e.name === 'AbortError' ? new Error('通信できませんでした') : e); });
 }
 /* ---------- デモデータ（架空） ---------- */
-function demoFeed(){
-  var now = Date.now(), recs = [], seed = 7;
-  function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-  function iso(x){ return new Date(x).toISOString(); }
-  var t = now - 24 * HOUR + 20 * MIN;
-  while (t < now - 70 * MIN){
-    recs.push(rnd() < .6 ? { type:'BreastFeeding', datetime:iso(t), leftTime:420, rightTime:360 } : { type:'Formula', datetime:iso(t), value:{ value:90, unit:'ml' } });
-    recs.push({ type:'Pee', datetime:iso(t - 5 * MIN) });
-    if (rnd() < .3) recs.push({ type:'Poop', datetime:iso(t - 4 * MIN) });
-    var gap = (2.6 + rnd() * .9) * HOUR;
-    recs.push({ type:'Sleep', datetime:iso(t + 40 * MIN) });
-    if (t + gap < now) recs.push({ type:'WakeUp', datetime:iso(t + gap - 8 * MIN) });
-    t += gap;
+// 日ごとに同じ記録を生成し、更新時は現在時刻までの分だけ表示する。
+function demoCareDay(start){
+  var seed = Math.floor(start / (24 * HOUR)), records = [];
+  function pick(n){ seed = seed * 16807 % 2147483647; return seed % n; }
+  function log(type, minute, fields){
+    records.push(Object.assign({ type:type, datetime:new Date(start + minute * MIN).toISOString() }, fields));
   }
-  var bt = new Date(now); bt.setDate(bt.getDate() - (bt.getHours() < 19 ? 1 : 0)); bt.setHours(18, 30, 0, 0);
-  if (now - bt.getTime() < 24 * HOUR) recs.push({ type:'Bath', datetime:iso(bt.getTime()) });
-  recs.sort(function(a, b){ return Date.parse(a.datetime) - Date.parse(b.datetime); });
-  return { schema_version:1, generated_at:iso(now), range:{ from:iso(now - 24 * HOUR), to:iso(now) }, records:recs };
+  // 起床の目安（0時からの分）と起きている時間。夜間は短め、夕方は沐浴をはさむ。
+  var slots = [[78,36],[275,40],[462,73],[625,67],[784,85],[951,62],[1090,94],[1295,48]];
+  slots.forEach(function(slot, i){
+    var wake = slot[0] + pick(31) - 15, awake = slot[1] + pick(17) - 8;
+    log('WakeUp', wake);
+    var change = wake + 2 + pick(5);
+    if (i !== 5 || pick(2)) log('Pee', change);
+    if (i === 2 || pick(6) === 0) log('Poop', change + 1);
+    if (i === 6) log('Bath', wake + 10);
+    var feed = wake + (i === 6 ? 29 : 8) + pick(5);
+    var nursing = i === 2 || i === 5 || (i !== 0 && i !== 7 && pick(3) === 0);
+    if (nursing) log('BreastFeeding', feed, { leftTime:300 + pick(6)*60, rightTime:240 + pick(6)*60 });
+    if (!nursing || pick(2)){
+      var expressed = i === 4 && pick(4) === 0;
+      log(expressed ? 'ExpressedBreastMilk' : 'Formula', feed + (nursing ? 21 : 0),
+        { value:{ value:(nursing ? 40 : 80) + pick(4)*10, unit:'ml' } });
+    }
+    if (awake > 60 && pick(3) === 0) log('Pee', wake + awake - 7);
+    log('Sleep', wake + awake);
+  });
+  return records;
+}
+function demoFeed(){
+  var now = Date.now(), day = 24 * HOUR, start = jstStart(now), history = [];
+  var records = demoCareDay(start - 7 * day);
+  for (var i = 6; i >= 0; i--){
+    var date = start - i * day;
+    records = records.concat(demoCareDay(date));
+    if (i){
+      var row = derive({records:records}, date + day - 1).today;
+      row.date = new Date(date + 9 * HOUR).toISOString().slice(0, 10);
+      history.push(row);
+    }
+  }
+  // 24時間の境界をまたぐねんねは開始記録も渡す。表示・集計は derive と band で範囲内に切る。
+  var from = now - day;
+  var prior = previousSleepState(records, from);
+  return { schema_version:1, generated_at:new Date(now).toISOString(), demoDaily:history,
+    range:{ from:new Date(now - day).toISOString(), to:new Date(now).toISOString() },
+    records:records.filter(function(r){ var t = Date.parse(r.datetime); return r === prior || (t >= from && t <= now); }) };
+}
+function previousSleepState(records, from){
+  for (var i = records.length - 1; i >= 0; i--){
+    var r = records[i];
+    if ((r.type === 'Sleep' || r.type === 'WakeUp') && Date.parse(r.datetime) < from) return r;
+  }
 }
 function demoCal(){
-  var now = Date.now(), tomorrow = dayStart(dayStart(now) + 36 * HOUR);
-  var soon = Math.ceil((now + 50 * MIN) / (15 * MIN)) * 15 * MIN;
+  var today = dayStart(Date.now());
+  function event(title, minute, duration){
+    var start = today + minute * MIN;
+    return { title:title, start:start, end:start + duration * MIN, allDay:false };
+  }
   return { events:[
-    { start:soon, end:soon + HOUR, allDay:false, title:'1か月健診（小児科）' },
-    { start:tomorrow, end:tomorrow + 24 * HOUR, allDay:true, title:'出生届の提出' },
-    { start:tomorrow + 10 * HOUR, end:tomorrow + 10.5 * HOUR, allDay:false, title:'ごみ出し（燃えるごみ）' },
-    { start:tomorrow + 15 * HOUR, end:tomorrow + 16 * HOUR, allDay:false, title:'祖父母が来る' }
+    event('助産師さんの訪問', 10 * 60 + 30, 60),
+    event('ネットスーパー受け取り', 15 * 60, 60),
+    event('家族とビデオ通話', 19 * 60 + 30, 30)
   ] };
 }
 
@@ -2554,17 +2632,20 @@ function demoTasks(){
     return out;
   }
   return { demo:true, done:3, items:flat(byGroup([
-    { text:'乳児医療証を受け取る', due:ymd(-1), group:'手続き' },
-    { text:'保育園の書類をマイページに出す', memo:'子のマイナンバーカードができたら', later:true, due:null, group:'手続き' },
-    { text:'出生届を出す', due:ymd(0), group:'手続き', who:'夫' },
-    { text:'児童手当の申請', due:ymd(1), group:'手続き', kids:[{ text:'マイナンバーカードを用意' }, { text:'口座の控えを用意', who:'妻' }] },
-    { text:'1か月健診の予約', due:ymd(5), group:'手続き', who:'妻' },
-    { text:'おむつ（新生児用）', due:null, group:'買い物' },
-    { text:'ミルク缶', due:null, group:'買い物', who:'夫' },
-    { text:'おしりふき', due:null, group:'買い物' },
+    { text:'1か月健診の問診票を書く', due:ymd(5), group:'手続き', who:'妻' },
     { text:'内祝いのリストを作る', due:null, group:'家', who:'妻', kids:[{ text:'住所を集める' }, { text:'品物を選ぶ', who:'夫' }] },
-    { text:'ベビーバスを片づける', due:null, group:'家' }
+    { text:'おむつ用のごみ袋を補充', due:ymd(0), group:'家', who:'夫' },
+    { text:'保育園の書類を登録', memo:'出生届を提出', later:true, due:null, group:'手続き' },
+    { text:'おむつ（新生児用）', due:null, group:'買い物' },
+    { text:'粉ミルク（大缶）', due:null, group:'買い物' },
+    { text:'牛乳', due:null, group:'買い物' }
   ].concat(/[?&]many\b/.test(location.search) ? [ // ?demo&many: タスクが多いときの見え方を確かめる
+    { text:'出産祝いのお礼を送る', due:ymd(-1), group:'手続き' },
+    { text:'児童手当の申請書を確認', due:ymd(1), group:'手続き', kids:[{ text:'マイナンバーカードを用意' }, { text:'口座の控えを用意', who:'妻' }] },
+    { text:'おしりふき', due:null, group:'買い物' },
+    { text:'卵 10個入り', due:null, group:'買い物' },
+    { text:'食パン', due:null, group:'買い物' },
+    { text:'サイズアウトした服を整理', later:true, memo:'週末にまとめて', due:null, group:'家' },
     { text:'保育園の見学を申し込む', due:ymd(3), group:'育児' }, { text:'2か月の予防接種を予約', due:ymd(10), group:'育児' },
     { text:'ベビーカーを選ぶ', due:null, group:'育児' }, { text:'抱っこひもの調整', due:null, group:'育児' },
     { text:'綿棒', due:null, group:'買い物' }, { text:'ガーゼ', due:null, group:'買い物' }, { text:'哺乳びんの乳首（Mサイズ）', due:null, group:'買い物' },
@@ -2575,11 +2656,11 @@ function demoPlants(){
   var t = dayStart(Date.now());
   function ymd(n){ var d = new Date(t + (n + .5) * 86400000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   return { demo:true, items:[
-    { name:'パキラ', every:21, last:ymd(-25), group:'室内', line:1 },
-    { name:'ビカクシダ', every:10, last:ymd(-10), group:'室内', line:2 },
-    { name:'ディディモクレナ・トランカツラ', every:4, last:ymd(-6), group:'室内', line:3 },
+    { name:'パキラ', every:21, last:ymd(-14), group:'室内', line:1 },
+    { name:'ビカクシダ', every:10, last:ymd(-8), group:'室内', line:2 },
+    { name:'アジアンタム', every:4, last:ymd(-2), group:'室内', line:3 },
     { name:'ピレア・ペペロミオイデス（大）', every:7, last:ymd(-3), group:'室内', line:4 },
-    { name:'ピレア・ペペロミオイデス（小）', every:7, last:null, group:'室内', line:5 },
+    { name:'ピレア・ペペロミオイデス（小）', every:7, last:ymd(-5), group:'室内', line:5 },
     { name:'ローズマリー', every:7, last:ymd(-6), group:'外', line:7 },
     { name:'ホワイトセージ', every:7, last:ymd(-1), group:'外', line:8 }
   ] };
@@ -2589,11 +2670,12 @@ function demoCats(){
   function at(dayOff, h, m){ var d = new Date(t + dayOff * 86400000 + (h * 60 + m) * MIN); return { last:d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), time:pad2(d.getHours()) + ':' + pad2(d.getMinutes()) }; }
   function it(name, every, unit, when, line){ var o = { name:name, every:every, unit:unit, last:null, time:null, group:'ハチ', line:line }; if (when){ o.last = when.last; o.time = when.time; } return o; }
   return { demo:true, items:[
-    it('自動給餌器にフードを追加', 3, 'd', at(-3, 8, 10), 1),
-    it('水換え', 1, 'd', at(0, 7, 40), 3),
-    it('ピュアクリスタルの水換え', 7, 'd', at(-8, 9, 0), 4),
+    it('自動給餌器にフードを追加', 3, 'd', at(-2, 8, 10), 1),
+    it('水換え', 1, 'd', at(now.getTime() < t + 460 * MIN ? -1 : 0, 7, 40), 3),
+    it('ピュアクリスタルの水換え', 7, 'd', at(-4, 9, 0), 4),
     it('ピュアクリスタルのフィルター交換', 30, 'd', at(-12, 9, 0), 5),
-    it('トイレ掃除', 12, 'h', at(0, 6, 30), 6)
+    it('トイレ掃除', 12, 'h', now.getTime() >= t + 19 * HOUR ? at(0, 19, 0) :
+      now.getTime() >= t + 390 * MIN ? at(0, 6, 30) : at(-1, 19, 0), 6)
   ] };
 }
 // 架空の量。今日と5日前は記録なし
@@ -2604,12 +2686,14 @@ function demoFood(){
 }
 function demoWeather(){
   var now = Date.now(), h0 = Math.floor(now / HOUR) * HOUR, hours = [];
-  var codes = [1, 1, 2, 2, 3, 3, 61, 61, 3, 2, 1, 1];
+  var codes = [1, 1, 2, 3, 3, 61, 3, 2], pops = [0, 0, 10, 20, 40, 70, 30, 10];
+  var t0 = dayStart(now);
   for (var i = 0; i < 30; i++){
     var t = h0 + i * HOUR, hr = new Date(t).getHours();
-    hours.push({ t:t, temp:8 + 5 * Math.sin((hr - 9) / 24 * 2 * Math.PI), code:codes[Math.floor(i / 3) % codes.length], pop:[0, 10, 10, 20, 30, 60, 70, 40, 20, 10][Math.floor(i / 3) % 10], day:hr >= 7 && hr < 17 });
+    var slot = Math.floor(hr / 3), tomorrow = t >= addDay(t0, 1);
+    hours.push({ t:t, temp:(tomorrow ? 9.5 : 8) + (tomorrow ? 5.5 : 5) * Math.sin((hr - 9) / 24 * 2 * Math.PI),
+      code:tomorrow ? 1 : codes[slot], pop:tomorrow ? 10 : pops[slot], day:hr >= 7 && hr < 17 });
   }
-  var t0 = dayStart(now);
   return { now:{ temp:hours[0].temp, code:hours[0].code, day:hours[0].day }, hours:hours,
     days:[{ t:t0, code:61, max:13, min:3, pop:70 }, { t:dayStart(t0 + 36 * HOUR), code:1, max:15, min:4, pop:10 }] };
 }

@@ -2,5 +2,7 @@
   X-Robots-Tag: noindex
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
 /api/*
   Cache-Control: no-store, private
