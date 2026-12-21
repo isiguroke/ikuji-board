@@ -12,4 +12,5 @@ import { careHandler } from './plants.js';
 export const onRequestPost = careHandler({
   config: catsConfig, remember: rememberCats, key: 'cats', withTime: true,
   message: (name) => '猫: ' + name,
+  done: /^猫: (?!.* を(?:追加|編集|取り消し)$)(.+)$/,
 });

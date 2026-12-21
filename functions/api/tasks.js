@@ -24,12 +24,15 @@
 // 4. 完了を戻す: { "action": "undone", "lines": [{ "line": 12, "raw": "- [x] 出生届を出す" }, ...] }
 //    「完了にする」が返した undo をそのまま送る。行の中身が同じ「- [x]」の行を「- [ ]」に戻す。
 //    行がずれていたら、同じ中身の行のうち元の行にいちばん近いものを使う。見つからなければ conflict。
+// 5. やったことの一覧から戻す: { "action": "revert", "sha": "<完了にしたコミット>" }
+//    そのコミットの前と後のファイルを比べ、「- [ ]」→「- [x]」にした行を、いまのファイルで「- [ ]」に戻す。
+//    行が変わっていたら（もう戻した・書き換えた）conflict。メッセージは「タスク: ○○ を未完了に戻す（ボードから）」。
 // 返すもの: { ok: true, tasks: <読み直したタスク> } か { error: { code } }
 //
 // 使う環境変数は /api/data と同じ（TASKS_GITHUB_*）。TASKS_GITHUB_TOKEN には、対象のリポジトリの
 // Contents を「Read and write」にしたトークンが必要。
 
-import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, splitTaskMemo, LATER_PREFIX, rememberTasks } from './data.js';
+import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, splitTaskMemo, taskParts, LATER_PREFIX, rememberTasks, forgetHistory } from './data.js';
 
 const TASK_LINE = /^(\s*[-*+]\s+\[) (\]\s+.*)$/;
 const ANY_TASK = /^\s*[-*+]\s+\[[ xX]\]\s+/;
@@ -60,6 +63,12 @@ export async function onRequestPost({ request, env }) {
     if (!Array.isArray(list) || !list.length || list.length > 50 ||
         list.some((l) => !l || !Number.isInteger(l.line) || l.line < 0 || typeof l.raw !== 'string' || l.raw.length > 2000 || !DONE_LINE.test(l.raw))) return json({ error: { code: 'bad_request' } }, 400);
     change = markUndone(list);
+  } else if (body && body.action === 'revert') {
+    if (typeof body.sha !== 'string' || !/^[0-9a-f]{40}$/.test(body.sha)) return json({ error: { code: 'bad_request' } }, 400);
+    const r = await revertPairs(cfg, body.sha, /^タスク: (.+?) を完了(?:、.+ も完了)?（ボードから）$/,
+      (before, after) => after === before.replace(/^(\s*[-*+]\s+\[) \]/, '$1x]') && after !== before);
+    if (r.error) return json(r, r.status || 409);
+    change = applyPairs(r.pairs, 'タスク: ' + r.name + ' を未完了に戻す（ボードから）');
   } else if (body && body.action === 'who') {
     const list = Array.isArray(body.changes) ? body.changes : [body];
     const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0 ||
@@ -114,6 +123,7 @@ export async function commitFile(cfg, change, parse, remember, key) {
     if (res && res.ok) {
       const after = parse(text);
       await remember(after, cfg);
+      await forgetHistory(cfg); // やったことの一覧を作り直す
       return json({ ok: true, [key]: after, ...(r.extra || {}) }, 200);
     }
     if (res && (res.status === 409 || res.status === 422) && attempt === 0) continue; // sha が古い
@@ -157,6 +167,44 @@ export function markDone(line, text, under) {
     return { message, extra: { undo: checked.map((n) => ({ line: n, raw: lines[n] })) } };
   };
 }
+// やったことの一覧から戻す: コミット（sha）の前と後のファイルを比べ、変わった行の組（前・後・何行目）を返す。
+// pattern はそのコミットのメッセージ（ボードが書いたもの）、same(前, 後) は戻してよい変わり方か。name はメッセージから取った名前
+export async function revertPairs(cfg, sha, pattern, same) {
+  const m = /^(https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+)\/contents\//.exec(cfg.url);
+  if (!m) return { error: { code: 'bad_repo' }, status: 400 };
+  let commit;
+  try {
+    const res = await fetch(m[1] + '/commits/' + sha, { headers: { ...cfg.headers, accept: 'application/vnd.github+json' } });
+    if (!res.ok) return { error: { code: githubErrorCode(res.status) }, status: 502 };
+    commit = await res.json();
+  } catch (e) { return { error: { code: 'fetch_failed' }, status: 502 }; }
+  const message = ((commit.commit && commit.commit.message) || '').split('\n')[0];
+  const hit = pattern.exec(message);
+  const parent = commit.parents && commit.parents[0] && commit.parents[0].sha;
+  if (!hit || !parent) return { error: { code: 'bad_request' }, status: 400 };
+  const [before, after] = await Promise.all([readFile(cfg, parent), readFile(cfg, sha)]);
+  if (before.error || after.error) return { error: (before.error || after.error), status: 502 };
+  const a = splitLines(before.text), b = splitLines(after.text);
+  if (a.length !== b.length) return { error: { code: 'bad_request' }, status: 400 };
+  const pairs = [];
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) pairs.push({ line: i, before: a[i], after: b[i] });
+  if (!pairs.length || pairs.length > 50 || !pairs.every((p) => same(p.before, p.after))) return { error: { code: 'bad_request' }, status: 400 };
+  return { pairs, name: hit[1] };
+}
+// いまのファイルで「後」の行（ずれていたら元の行にいちばん近いもの）を「前」に戻す。見つからなければ conflict
+export function applyPairs(pairs, message) {
+  return (lines) => {
+    const used = new Set(), at = [];
+    for (const p of pairs) {
+      let n = lines[p.line] === p.after ? p.line : -1;
+      if (n < 0) lines.forEach((x, i) => { if (x === p.after && !used.has(i) && (n < 0 || Math.abs(i - p.line) < Math.abs(n - p.line))) n = i; });
+      if (n < 0 || used.has(n)) return { error: { code: 'conflict' } };
+      used.add(n); at.push(n);
+    }
+    pairs.forEach((p, k) => { lines[at[k]] = p.before; });
+    return { message };
+  };
+}
 // 完了を戻す: 「- [x]」の行を「- [ ]」に戻す。行がずれていたら、同じ中身の行のうち元の行にいちばん近いものを使う
 export function markUndone(list) {
   return (lines) => {
@@ -171,8 +219,10 @@ export function markUndone(list) {
       used.add(at); targets.push(at);
     }
     targets.forEach((n) => { lines[n] = lines[n].replace(/^(\s*[-*+]\s+\[)[xX]\]/, '$1 ]'); });
-    const first = list[0].raw.replace(ANY_TASK, '').slice(0, 60);
-    return { message: 'タスク: ' + first + ' を未完了に戻す（ボードから）' };
+    // 完了のときと同じ名前（期限・担当・メモを除いた文字）で書く。やったことの一覧で、どの完了を戻したか分かるように
+    const body = list[0].raw.replace(ANY_TASK, '');
+    const name = taskParts(body.startsWith(LATER_PREFIX) ? body.slice(LATER_PREFIX.length) : body).text || body;
+    return { message: 'タスク: ' + name.slice(0, 60) + ' を未完了に戻す（ボードから）' };
   };
 }
 // 担当を変える: 名前の後ろの「 夫」「 妻」を書き換える。期限（📅 など）の位置と書き方はそのまま残す
@@ -352,9 +402,10 @@ export function addTask(add) {
   };
 }
 
-async function readFile(cfg) {
+async function readFile(cfg, ref) {
   try {
-    const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github+json' } });
+    ref = ref || cfg.branch;
+    const res = await fetch(cfg.url + (ref ? '?ref=' + encodeURIComponent(ref) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github+json' } });
     if (!res.ok) return { error: { code: githubErrorCode(res.status) } };
     const j = await res.json();
     if (typeof j.content !== 'string' || !j.sha) return { error: { code: 'tasks_not_found' } };

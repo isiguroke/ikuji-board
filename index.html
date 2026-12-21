@@ -205,12 +205,12 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .card.over .big, .card.over .sub { color:var(--over-ink) }
 
 /* 上段はタスク2枚、下段は予定・買い物・天気 */
-.dash { font-size:var(--fs); grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:minmax(0,1.2fr) minmax(0,1fr); grid-template-areas:"tasks tasks tasks" "agenda shopping weather"; gap:var(--gap) }
+.dash { font-size:var(--fs); grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:minmax(0,1.2fr) minmax(0,1fr); grid-template-areas:"tasks tasks tasks tasks" "agenda shopping weather done"; gap:var(--gap) }
 .dash-lists { grid-area:tasks; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:var(--gap); min-width:0; min-height:0 }
 .p-home-shop { grid-area:shopping }
 #later-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
 @media (aspect-ratio > 5/4) {
-  .dash:has(.p-home-shop[hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"tasks tasks" "agenda weather" }
+  .dash:has(.p-home-shop[hidden]) { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:"tasks tasks tasks" "agenda weather done" }
   .dash:has(.p-tasks.folded):has(.p-tasks-later.folded) { grid-template-rows:auto minmax(0,1fr) }
   .dash-lists:has(.p-tasks.folded):has(.p-tasks-later.folded) { grid-template-rows:auto }
   .dash:not(:has(> .panel:not(.folded, [hidden]))) { grid-template-rows:minmax(0,1fr) auto }
@@ -220,6 +220,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #home-shop-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
 .p-weather { grid-area:weather }
 .p-agenda { grid-area:agenda }
+.p-done { grid-area:done }
 .panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em var(--inset); overflow:hidden }
 /* CardHeader: 題（font-medium）と、右にボタン（CardAction） */
 .p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1.125em; font-weight:600; line-height:1.375; color:var(--ink); white-space:nowrap }
@@ -381,6 +382,17 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .day-time { flex:none; min-width:4.25em; font-weight:500; color:var(--muted) }
 .day.now .day-time { color:var(--accent); font-weight:600 }
 .day-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* やったこと: 日ごとの見出し（.group）の下に、時刻・済みにしたもの・「戻す」。時刻の幅は今日の予定とそろえる */
+.done { display:flex; align-items:center; gap:1.25em; padding:.2em 0; line-height:1.5 }
+.done.busy { opacity:.5 }
+.done-time { flex:none; min-width:4.25em; font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums }
+.done-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.done-undo { flex:none; font:inherit; font-size:var(--fs-s); font-weight:500; color:var(--ink-2); background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:0 .875em; min-height:2.25em; cursor:pointer }
+/* もっと見る: 下線の文字でなく、真ん中に置いた控えめな行 */
+.done-more { display:flex; align-items:center; justify-content:center; gap:.375em; width:100%; margin-top:.75em; padding:.5em 0; min-height:44px; font:inherit; font-size:var(--fs-s); font-weight:500; color:var(--muted); background:transparent; border:0; border-top:1px solid var(--line-2); cursor:pointer; transition:color 150ms var(--ease) }
+@media (hover:hover) { .done-more:hover { color:var(--ink) } }
+#done-list .group { margin-top:1.5em }
+#done-list .group:first-child { margin-top:.25em }
 
 /* 天気 */
 .wx-ico { fill:none; stroke:var(--ink-2); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none }
@@ -523,13 +535,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .tabs-ind::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--ink) }
   .tabs:not(.ready) button[aria-selected="true"] { background:transparent; box-shadow:inset 0 -2px 0 var(--ink) }
   /* スマホなど: 今日の予定 → 買い物 → タスク → 天気 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
-  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "shopping" "weather";
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "shopping" "weather" "done";
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
   .dash::-webkit-scrollbar { display:none }
   .dash .panel { overflow:visible }
   .dash .panel.folding { overflow:clip }
   .dash .panel.folding > * { flex-shrink:0 }
-  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "tasks" "weather" }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "tasks" "weather" "done" }
   .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
   .p-agenda { max-height:30vh; overflow:hidden }
   /* スマホはカードで囲まず、見出しと余白で区切る。字の左右の端は画面の余白にそろえる（時計・日付も --inset でそろう） */
@@ -698,6 +710,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <section class="panel p-weather" aria-labelledby="h-weather">
       <h2 class="p-title" id="h-weather"><button type="button" class="p-fold" id="fold-weather" aria-expanded="true" aria-controls="weather">天気</button></h2>
       <div id="weather"></div>
+    </section>
+    <section class="panel p-done" aria-labelledby="h-done">
+      <h2 class="p-title" id="h-done"><button type="button" class="p-fold" id="fold-done" aria-expanded="true" aria-controls="done-list">やったこと</button></h2>
+      <ul class="p-list" id="done-list"></ul>
     </section>
   </div>
 
@@ -1393,12 +1409,13 @@ function commitTask(key){
     }
     var removed = tasks.items.filter(function(x){ return gone[x.line]; });
     tasks.items = tasks.items.filter(function(x){ if (gone[x.line]){ tasks.done = (tasks.done || 0) + 1; return false; } return true; });
-    finish('');
-    undo.set(function(){
+    function restore(){
       tasks.items = tasks.items.concat(removed).sort(function(a, b){ return a.line - b.line; });
       tasks.done = Math.max(0, (tasks.done || 0) - removed.length);
-      render();
-    });
+    }
+    var demoSha = me ? demoDone('task', me.text, restore) : null;
+    finish('');
+    undo.set(function(){ restore(); doneGone[demoSha] = true; render(); });
     return;
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
@@ -1412,7 +1429,7 @@ function commitTask(key){
       });
     })
     .then(function(j){
-      finish('');
+      finish(''); pollSoon();
       undo.set(j && j.undo ? function(){ postUndo('api/tasks', { action:'undone', lines:j.undo }, function(r){ if (r && r.tasks) tasks = r.tasks; }, showTaskMsg); } : null);
     }, function(e){
       undo.set(null); finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
@@ -1473,7 +1490,7 @@ function postUndo(url, body, apply, say){
           TASK_WRITE_ERR[code] || ERR[code] || '元に戻せませんでした（' + res.status + '）');
       });
     })
-    .then(function(){ render(); }, function(e){ say(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。元に戻せていません'); render(); });
+    .then(function(){ render(); pollSoon(); }, function(e){ say(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。元に戻せていません'); render(); });
 }
 function pressTask(key){ if (key) toggleTask(key); }
 ['#task-list', '#later-list', '#home-shop-list', '#shop-list'].forEach(function(sel){
@@ -2219,8 +2236,10 @@ function commitCare(c, key){
   if (isDemo){
     var t = new Date(), was = [];
     c.data.items.forEach(function(x){ if (careKey(x) === key){ was.push({ x:x, last:x.last, time:x.time }); x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); if (c.kind === 'cats') x.time = pad2(t.getHours()) + ':' + pad2(t.getMinutes()); } });
+    function back(){ was.forEach(function(w){ w.x.last = w.last; w.x.time = w.time; }); }
+    var demoCareSha = was.length ? demoDone(c.kind === 'plants' ? 'plant' : 'cat', pd.name, back) : null;
     finish('');
-    undo.set(was.length ? function(){ was.forEach(function(w){ w.x.last = w.last; w.x.time = w.time; }); render(); } : null);
+    undo.set(was.length ? function(){ back(); doneGone[demoCareSha] = true; render(); } : null);
     return;
   }
   fetch(c.api, { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
@@ -2235,7 +2254,7 @@ function commitCare(c, key){
       });
     })
     .then(function(j){
-      finish('');
+      finish(''); pollSoon();
       var u = j && j.undo;
       undo.set(u ? function(){ postUndo(c.api, { action:'undo', line:u.line, raw:u.raw, prev:u.prev }, function(r){ if (r && r[c.kind]) c.data = r[c.kind]; }, function(m){ showCareMsg(c, m); }); } : null);
     }, function(e){
@@ -2251,6 +2270,99 @@ Object.keys(care).forEach(function(k){
   box.addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.plant'); c.focus = li ? li.getAttribute('data-key') : ''; });
   box.addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#' + c.view)) c.focus = ''; }, 0); });
 });
+
+/* ---------- やったこと ---------- */
+// ボードで済みにしたもの（GitHub のコミットから /api/data が作る）。ふだんはきょう・きのうの分、「もっと見る」でその前も。
+// 「戻す」を押すと、そのコミットで変えた行だけを前に戻す（/api/tasks・plants・cats の action: 'revert'）
+var doneLog = null, doneMore = false, doneBusy = {}, doneGone = {}, doneMsg = '', doneMsgTimer = null, soonTimer = null;
+var DONE_API = { task:'api/tasks', plant:'api/plants', cat:'api/cats' };
+function doneLabel(it){ return it.kind === 'plant' ? it.text + 'に水やり' : it.text; }
+// 書き込んだあと、やったことの一覧（サーバーで作り直す）を早めに読み直す
+function pollSoon(){ if (isDemo) return; clearTimeout(soonTimer); soonTimer = setTimeout(poll, 1500); }
+function renderDone(now){
+  var list = $('#done-list');
+  keepTop(list); list.textContent = '';
+  var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
+  if (why){ addLi(list, 'msg-line', why); return; }
+  if (!doneLog){ addLi(list, 'msg-line', '読み込めません'); return; }
+  var items = doneLog.filter(function(it){ return !doneGone[it.sha]; });
+  var from = dayStart(dayStart(now) - 12 * HOUR); // きのうの0時
+  var shown = doneMore ? items : items.filter(function(it){ return Date.parse(it.at) >= from; });
+  if (!shown.length) addLi(list, 'msg-line', items.length ? 'きょう・きのうはまだありません' : 'まだありません');
+  var lastDay = null;
+  shown.forEach(function(it){
+    var t = Date.parse(it.at), day = dayStart(t);
+    if (day !== lastDay){
+      lastDay = day;
+      addLi(list, 'group', day === dayStart(now) ? 'きょう' : day === from ? 'きのう' : md(t) + '（' + WD[new Date(t).getDay()] + '）');
+    }
+    var li = addLi(list, 'done' + (doneBusy[it.sha] ? ' busy' : ''), [['done-time', hm(t)], ['done-text', doneLabel(it)]]);
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'done-undo'; b.textContent = '戻す'; b.disabled = !!doneBusy[it.sha];
+    b.setAttribute('data-sha', it.sha); b.setAttribute('data-kind', it.kind);
+    b.setAttribute('aria-label', '「' + doneLabel(it) + '」を戻す');
+    li.appendChild(b);
+  });
+  if (doneMsg) addLi(list, 'task-msg', doneMsg);
+  if (shown.length < items.length){
+    var li = document.createElement('li'), more = document.createElement('button');
+    more.type = 'button'; more.className = 'done-more'; more.textContent = 'もっと見る';
+    li.appendChild(more); list.appendChild(li);
+  }
+  fitList(list);
+}
+function showDoneMsg(m){ doneMsg = m; clearTimeout(doneMsgTimer); doneMsgTimer = setTimeout(function(){ doneMsg = ''; render(); }, 10000); }
+function revertDone(sha, kind){
+  if (doneBusy[sha] || !DONE_API[kind]) return;
+  doneBusy[sha] = true; doneMsg = ''; render();
+  function done(){ delete doneBusy[sha]; doneGone[sha] = true; render(); }
+  if (isDemo){
+    var it = doneLog.filter(function(x){ return x.sha === sha; })[0];
+    if (it && it.restore) it.restore();
+    return setTimeout(done, 300);
+  }
+  fetch(DONE_API[kind], { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'revert', sha:sha }) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j && j.tasks) tasks = j.tasks;
+        if (j && j.plants) care.plants.data = j.plants;
+        if (j && j.cats) care.cats.data = j.cats;
+        if (j && (j.tasks || j.plants || j.cats)) lastWrite = Date.now();
+        var code = j && j.error && j.error.code;
+        if (!res.ok) throw new Error(code === 'conflict' ? 'もう書き換えられていて、戻せませんでした' : TASK_WRITE_ERR[code] || ERR[code] || '戻せませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ done(); pollSoon(); }, function(e){
+      delete doneBusy[sha];
+      showDoneMsg(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。戻せていません');
+      render();
+    });
+}
+$('#done-list').addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('.done-undo, .done-more');
+  if (!b) return;
+  if (b.classList.contains('done-more')){ doneMore = true; render(); return; }
+  revertDone(b.getAttribute('data-sha'), b.getAttribute('data-kind'));
+});
+// デモ: 済みにしたら一覧の頭に足す（戻すと消す）。restore は一覧から戻したときに表示を前に戻す関数
+var demoSeq = 0;
+function demoDone(kind, text, restore){
+  if (!isDemo) return null;
+  var it = { kind:kind, text:text, at:new Date().toISOString(), sha:'demo' + (++demoSeq), restore:restore };
+  doneLog = [it].concat(doneLog || []);
+  return it.sha;
+}
+function demoDoneLog(){
+  var now = Date.now();
+  function at(h){ return new Date(now - h * HOUR).toISOString(); }
+  return [
+    { kind:'cat', text:'水換え', at:at(2.2), sha:'demo-a' }, { kind:'task', text:'おしりふきを買う', at:at(3.5), sha:'demo-b' },
+    { kind:'plant', text:'パキラ', at:at(20), sha:'demo-c' }, { kind:'task', text:'母子手帳に記入', at:at(26), sha:'demo-d' },
+    { kind:'task', text:'出生届を出す', at:at(52), sha:'demo-e' }, { kind:'cat', text:'トイレ掃除', at:at(75), sha:'demo-f' }
+  ];
+}
 
 function renderDay(now){
   var list = $('#day-list');
@@ -2533,7 +2645,7 @@ function render(){
   var kidBadge = renderKidLists(now, v);
 
   // ダッシュボード（隠れているあいだは、欄に入るかどうかを測るのだけ飛ばす）
-  renderTasks(now, v); renderDay(now); renderWeather(now);
+  renderTasks(now, v); renderDay(now); renderWeather(now); renderDone(now);
   renderPlants(now);
   renderTabBadges(now, kidBadge);
 }
@@ -2637,7 +2749,7 @@ var polling = false, lastWrite = 0;
 function poll(){
   if (polling) return; // 読んでいる途中なら、その結果を待つ（終わったら次の回が予約される）
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); drawFresh(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); if (!doneLog) doneLog = demoDoneLog(); lastOk = Date.now(); lastErr = null; render(); drawFresh(); timer = setTimeout(poll, 60 * 1000); return; }
   // Cloudflare 版の /api/data を読む。JSON が返らないところ（ローカルなど）では表示できない（?demo ならデモ）
   polling = true;
   var started = Date.now();
@@ -2667,6 +2779,7 @@ function poll(){
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
         piyologAt = j.piyolog_at ? Date.parse(j.piyolog_at) || 0 : 0;
+        doneLog = Array.isArray(j.history) ? j.history : null;
         var p = j.piyolog || {};
         if (p.error) throw new Error(feedError(p.error.code));
         if (!Array.isArray(p.records)) throw new Error('データの形式が想定と違います');

@@ -43,9 +43,9 @@ export async function onRequestGet({ request, env }) {
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
   const pmeta = {}; // ぴよログを取りに行った時刻（at）が入る。画面の更新ボタンが、次に取りに行ける時刻を知るのに使う
-  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz))]);
+  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily, history] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz)), getHistory(env)]);
   const birthday = gitBirthday || (/^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null);
-  return json({ piyolog, piyolog_at: pmeta.at ? new Date(pmeta.at).toISOString() : null, calendar, tasks, plants, cats, food, weather, birthday, daily, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, piyolog_at: pmeta.at ? new Date(pmeta.at).toISOString() : null, calendar, tasks, plants, cats, food, weather, birthday, daily, history, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -315,6 +315,52 @@ function getTasks(env) { return getGithubFile(tasksConfig(env), 'tasks', parseTa
 function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parseCare); }
 function getCats(env) { return getGithubFile(catsConfig(env), 'cats', parseCare); }
 function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood); }
+
+/* ---------- やったこと（ボードで済みにした記録） ---------- */
+// ボードが書いたコミット（tasks.md・plants.md・cats.md）のメッセージから、済みにしたものを新しい順に並べる。
+// 「元に戻す」のコミット（未完了に戻す・取り消し）があれば、それより前の同じものの済みを1つ消す。
+// 返すもの: [{ kind: 'task' | 'plant' | 'cat', text, at: ISO, sha }]（ファイルごとに直近40コミットまで）
+const HISTORY_TTL = 60 * 1000;
+const HISTORY_RULES = {
+  task: { done: /^タスク: (.+?) を完了(?:、.+ も完了)?（ボードから）$/, undo: /^タスク: (.+?) を未完了に戻す（ボードから）$/ },
+  plant: { done: /^植物: (.+)に水やり$/, undo: /^植物: (.+)に水やり を取り消し$/ },
+  cat: { done: /^猫: (.+)$/, undo: /^猫: (.+) を取り消し$/, skip: / を(?:追加|編集|取り消し)$/ },
+};
+function historyStore(cfg) { return sharedStore('history', cfg.url.replace(/\/contents\/.*$/, '') + '#' + (cfg.branch || '')); }
+// ボードから書き込んだら、次に読むときに作り直す（共有の置き場所の時刻を 0 にする）
+export async function forgetHistory(cfg) { if (cfg && cfg.url) await (await historyStore(cfg)).put({ at: 0, value: null }); }
+export async function getHistory(env) {
+  const files = { task: tasksConfig(env), plant: plantsConfig(env), cat: catsConfig(env) };
+  if (!files.task || files.task.error) return null;
+  return refresh(await historyStore(files.task), HISTORY_TTL, null, async () => {
+    const lists = await Promise.all(Object.keys(files).map(async (kind) => {
+      const cfg = files[kind];
+      if (!cfg || cfg.error) return [];
+      const m = /^(https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+)\/contents\/(.+)$/.exec(cfg.url);
+      if (!m) return [];
+      const url = m[1] + '/commits?per_page=40&path=' + m[2] + (cfg.branch ? '&sha=' + encodeURIComponent(cfg.branch) : '');
+      try {
+        const res = await fetch(url, { headers: { ...cfg.headers, accept: 'application/vnd.github+json' } });
+        const body = res.ok ? await res.json() : null;
+        return Array.isArray(body) ? body.map((c) => ({ kind, sha: c.sha, at: c.commit && c.commit.committer && c.commit.committer.date, message: ((c.commit && c.commit.message) || '').split('\n')[0] })) : [];
+      } catch (e) { return []; }
+    }));
+    const all = [].concat(...lists).filter((c) => c.sha && c.at).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    const undone = {}, items = [];
+    for (const c of all) {
+      const rule = HISTORY_RULES[c.kind];
+      const u = rule.undo.exec(c.message);
+      if (u) { const k = c.kind + '\t' + u[1]; undone[k] = (undone[k] || 0) + 1; continue; }
+      if (rule.skip && rule.skip.test(c.message)) continue;
+      const d = rule.done.exec(c.message);
+      if (!d) continue;
+      const k = c.kind + '\t' + d[1];
+      if (undone[k]) { undone[k]--; continue; }
+      items.push({ kind: c.kind, text: d[1], at: c.at, sha: c.sha });
+    }
+    return items;
+  });
+}
 async function getGithubFile(cfg, key, parse) {
   if (!cfg || cfg.error) return cfg;
   return refresh(await fileStore(key, cfg), TASKS_TTL, null, async () => {

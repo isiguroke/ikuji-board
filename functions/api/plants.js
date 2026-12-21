@@ -16,16 +16,19 @@
 // 猫の世話（cats.js）も、この careHandler で同じように書き換える（そちらは時刻まで書く）。
 
 import { verifyAccess, plantsConfig, parseCare, rememberPlants, nowIn, validTz, CARE_DATE } from './data.js';
-import { commitFile, json } from './tasks.js';
+import { commitFile, json, revertPairs, applyPairs } from './tasks.js';
 
 const CARE_LINE = /^(\s*[-*+]\s+)(.*)$/;
 
 export const onRequestPost = careHandler({
   config: plantsConfig, remember: rememberPlants, key: 'plants', withTime: false,
   message: (name) => '植物: ' + name + 'に水やり',
+  done: /^植物: (.+)に水やり$/,
 });
 
-// opt: { config(env), remember(value, cfg), key: 返す JSON の名前, withTime: 時刻まで書くか, message(name) }
+// opt: { config(env), remember(value, cfg), key: 返す JSON の名前, withTime: 時刻まで書くか, message(name),
+//        done: 済みにしたコミットのメッセージ（やったことの一覧から戻すときに確かめる。() に名前） }
+// やったことの一覧から戻す: { "action": "revert", "sha": "<済みにしたコミット>" }。そのコミットで📅だけ変えた行を、前の行に戻す
 export function careHandler(opt) {
   return async ({ request, env }) => {
     // ほかのサイトから送らせないよう、同じページからの JSON だけを受け付ける
@@ -45,6 +48,13 @@ export function careHandler(opt) {
       const change = careChange(body, opt.key);
       if (!change) return json({ error: { code: 'bad_request' } }, 400);
       return commitFile(cfg, change, parseCare, opt.remember, opt.key);
+    }
+    if (body && body.action === 'revert') {
+      if (typeof body.sha !== 'string' || !/^[0-9a-f]{40}$/.test(body.sha)) return json({ error: { code: 'bad_request' } }, 400);
+      const bare = (x) => x.replace(CARE_DATE, '').replace(/\s+/g, ' ').trim();
+      const r = await revertPairs(cfg, body.sha, opt.done, (before, after) => before !== after && bare(before) === bare(after));
+      if (r.error) return json(r, r.status || 409);
+      return commitFile(cfg, applyPairs(r.pairs, opt.message(r.name) + ' を取り消し'), parseCare, opt.remember, opt.key);
     }
     if (body && body.action === 'undo') {
       const change = careUndo(body, opt.message);
