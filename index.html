@@ -898,17 +898,28 @@ function derive(json, now){
 
     if (r.t >= midnight){ row.n++; row.ml += mlOf(r.raw); }
     var l = sess[sess.length - 1];
-    if (l && r.t - l.end <= 30 * MIN) l.end = r.t;
-    else sess.push({ start:r.t, end:r.t });
+    if (l && r.t - l.end <= 30 * MIN){ l.end = r.t; l.recs.push(r); }
+    else sess.push({ start:r.t, end:r.t, recs:[r] });
   });
   var feedGaps = [];
   for (var i = 1; i < sess.length; i++){ var g = sess[i].start - sess[i - 1].start; if (g >= 45 * MIN && g <= 6 * HOUR) feedGaps.push(g); }
   var feed = latest ? { t:latest.t, interval:recentMean(feedGaps, 8) || DEFAULT.feed } : null;
-  if (feed && amounts.length){
+  // 前回: いちばん新しい授乳（30分以内に続けてあげた分はまとめる）の中身。母乳だけなら、その前のミルクの量は出さない
+  if (feed){
+    var lastSess = sess[sess.length - 1], got = { BreastFeeding:null, Formula:null, ExpressedBreastMilk:null };
+    lastSess.recs.forEach(function(r){
+      var g = got[r.type] = got[r.type] || { ml:0, sec:0 };
+      g.ml += mlOf(r.raw);
+      g.sec += (+r.raw.leftTime || 0) + (+r.raw.rightTime || 0);
+    });
+    var parts = [], b = got.BreastFeeding, f = got.Formula, x = got.ExpressedBreastMilk;
+    if (b) parts.push('母乳' + (b.sec >= 60 ? ' ' + Math.round(b.sec / 60) + '分' : ''));
+    if (f) parts.push('ミルク ' + (f.ml ? Math.round(f.ml) + 'ml' : '量未記録'));
+    if (x) parts.push('搾母乳' + (x.ml ? ' ' + Math.round(x.ml) + 'ml' : ''));
+    feed.note = ['前回 ' + parts.join('＋')];
     var recent = amounts.slice(-3);
-    feed.note = ['前回 ' + (lastFormulaMl ? Math.round(lastFormulaMl) + 'ml' : '量未記録')];
-    if (recent.length > 1 || !lastFormulaMl){
-      feed.note.push('直近' + recent.length + '回平均 ' + Math.round(mean(recent)) + 'ml');
+    if (recent.length && (recent.length > 1 || !(f && f.ml))){
+      feed.note.push('ミルク直近' + recent.length + '回平均 ' + Math.round(mean(recent)) + 'ml');
     }
   }
 
