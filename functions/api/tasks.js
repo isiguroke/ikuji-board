@@ -20,6 +20,10 @@
 //    行を子ごと移す。どちらもなければ場所は変えない。
 //    字下げなしのタスクの行の、名前の後ろの「 夫」「 妻」を書き換える（who が "" なら外す）。期限（📅）はそのまま残す。
 //    子の行と、## 買い物 のタスクは変えない（子は親の欄に入り、買い物は担当で分けないため）。
+//    完了にしたときは、戻すのに使う undo（済みにした行の番号と、書き換えたあとの行の中身）も返す。
+// 4. 完了を戻す: { "action": "undone", "lines": [{ "line": 12, "raw": "- [x] 出生届を出す" }, ...] }
+//    「完了にする」が返した undo をそのまま送る。行の中身が同じ「- [x]」の行を「- [ ]」に戻す。
+//    行がずれていたら、同じ中身の行のうち元の行にいちばん近いものを使う。見つからなければ conflict。
 // 返すもの: { ok: true, tasks: <読み直したタスク> } か { error: { code } }
 //
 // 使う環境変数は /api/data と同じ（TASKS_GITHUB_*）。TASKS_GITHUB_TOKEN には、対象のリポジトリの
@@ -51,6 +55,11 @@ export async function onRequestPost({ request, env }) {
   if (body && body.action === 'done') {
     if (!Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string' || (body.under != null && typeof body.under !== 'string')) return json({ error: { code: 'bad_request' } }, 400);
     change = markDone(body.line, body.text, body.under || '');
+  } else if (body && body.action === 'undone') {
+    const list = body.lines;
+    if (!Array.isArray(list) || !list.length || list.length > 50 ||
+        list.some((l) => !l || !Number.isInteger(l.line) || l.line < 0 || typeof l.raw !== 'string' || l.raw.length > 2000 || !DONE_LINE.test(l.raw))) return json({ error: { code: 'bad_request' } }, 400);
+    change = markUndone(list);
   } else if (body && body.action === 'who') {
     const list = Array.isArray(body.changes) ? body.changes : [body];
     const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0 ||
@@ -105,7 +114,7 @@ export async function commitFile(cfg, change, parse, remember, key) {
     if (res && res.ok) {
       const after = parse(text);
       await remember(after, cfg);
-      return json({ ok: true, [key]: after }, 200);
+      return json({ ok: true, [key]: after, ...(r.extra || {}) }, 200);
     }
     if (res && (res.status === 409 || res.status === 422) && attempt === 0) continue; // sha が古い
     return json({ error: { code: res ? (res.status === 403 || res.status === 404 ? 'tasks_write_forbidden' : githubErrorCode(res.status)) : 'fetch_failed' } }, 502);
@@ -132,17 +141,38 @@ export function markDone(line, text, under) {
     if (!item) return { error: { code: 'conflict' } };
     if (!check(lines, item.line)) return { error: { code: 'conflict' } };
     let message = 'タスク: ' + text.slice(0, 60) + ' を完了（ボードから）';
+    const checked = [item.line];
     if (item.sub) {
       // 親: まだの子もまとめて済みに
-      item.sub.forEach((n) => check(lines, n));
+      item.sub.forEach((n) => { if (check(lines, n)) checked.push(n); });
     } else if (item.parent != null) {
       // 子: これで親の子が全部済んだら、親も済みに
       const parent = byLine(item.parent);
       if (parent && parent.sub.every((n) => DONE_LINE.test(lines[n])) && check(lines, parent.line)) {
+        checked.push(parent.line);
         message = 'タスク: ' + text.slice(0, 60) + ' を完了、' + parent.text.slice(0, 60) + ' も完了（ボードから）';
       }
     }
-    return { message };
+    // 戻すときに送ってもらう、済みにした行（番号と書き換えたあとの中身）
+    return { message, extra: { undo: checked.map((n) => ({ line: n, raw: lines[n] })) } };
+  };
+}
+// 完了を戻す: 「- [x]」の行を「- [ ]」に戻す。行がずれていたら、同じ中身の行のうち元の行にいちばん近いものを使う
+export function markUndone(list) {
+  return (lines) => {
+    const used = new Set();
+    const targets = [];
+    for (const l of list) {
+      let at = lines[l.line] === l.raw && !used.has(l.line) ? l.line : -1;
+      if (at < 0) {
+        lines.forEach((x, i) => { if (x === l.raw && !used.has(i) && (at < 0 || Math.abs(i - l.line) < Math.abs(at - l.line))) at = i; });
+      }
+      if (at < 0) return { error: { code: 'conflict' } };
+      used.add(at); targets.push(at);
+    }
+    targets.forEach((n) => { lines[n] = lines[n].replace(/^(\s*[-*+]\s+\[)[xX]\]/, '$1 ]'); });
+    const first = list[0].raw.replace(ANY_TASK, '').slice(0, 60);
+    return { message: 'タスク: ' + first + ' を未完了に戻す（ボードから）' };
   };
 }
 // 担当を変える: 名前の後ろの「 夫」「 妻」を書き換える。期限（📅 など）の位置と書き方はそのまま残す

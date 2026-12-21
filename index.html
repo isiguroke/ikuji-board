@@ -33,6 +33,7 @@
   --fs-s:max(12px, calc(var(--fs) * .8)); /* 字の大きさは --fs（本文）と --fs-s（小）の2段。見出し・大きい数字だけ別 */
   --inset:calc(var(--fs) * 2); /* カードの左右の内側。時計と日付もこの分だけ内に入れて、カードの中の字と左右の端をそろえる */
   --small:var(--fs-s);
+  --toast:#262626; --toast-ink:#fff; --toast-ink-2:#d4d4d4; /* 元に戻すの札 */
   --ease:cubic-bezier(.16,1,.3,1); /* beUI の ease-out */
 }
 * { box-sizing:border-box }
@@ -57,6 +58,7 @@ body { line-break:strict; font-kerning:normal }
     --warn:#f9a300; --warn-ink:#fbbf24; --over:#ee343b; --over-ink:#ff6b6b; /* warning・danger（字は読みやすい明るさ） */
     --well:var(--bg); --ring:rgba(134,134,134,.5); --success:#34d399;
     --bar:#3a3a3a; --edge:transparent; --drag:#262626;
+    --toast:#383838; --toast-ink:#f2f2f2; --toast-ink-2:#c8c8c8; /* 元に戻すの札 */
   }
   .task.checking::after, .plant.checking::after { filter:brightness(0.08235) /* #fff → #151515 */ }
 }
@@ -343,7 +345,7 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .plants { font-size:var(--fs); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gap) }
 .p-later .plant-name { color:var(--ink-2) }
 /* 済みにしたとき（Checkbox の checked）: 丸が塗られ、チェックが左から描かれる。
-   4秒のうちにもう一度押すと取り消し。4秒たつと、行が薄くなって消える（高さは動かさない） */
+   チェックが入ったらすぐ書き込み、行が薄くなって消える（高さは動かさない）。戻すのは画面の下の「元に戻す」 */
 .task.checking::before, .plant.checking::before { background:var(--ink); border-color:var(--ink) }
 .task.checking::after, .plant.checking::after { content:""; position:absolute; left:0; top:50%; width:1.125em; height:1.125em; margin-top:-.5625em;
   background:no-repeat center / 62% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
@@ -397,6 +399,20 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 
 footer { font-size:var(--small) }
 .notice { color:var(--warn-ink) }
+/* 元に戻す: 完了・済みにしたあと10秒、画面の下に「元に戻す」を出す。まわりと見分けられるよう、ライトでは濃い札、
+   ダークでは白にするとまぶしいので、面より明るい灰色の札にする（--toast） */
+.undo-bar { position:fixed; z-index:4; left:0; right:0; margin-inline:auto; bottom:calc(24px + env(safe-area-inset-bottom,0px));
+  display:flex; align-items:center; gap:.5em; width:max-content; max-width:calc(100% - 48px); padding:.25em .25em .25em 1em;
+  font-size:var(--fs); color:var(--toast-ink-2); background:var(--toast); border-radius:var(--radius); box-shadow:0 8px 28px rgba(0,0,0,.2) }
+.undo-bar[hidden] { display:none }
+.undo-bar.in { animation:toast-in 320ms var(--ease) }   /* 入る: 8px 下から上がりながら現れる */
+.undo-bar.out { animation:toast-out 200ms var(--ease) forwards; pointer-events:none } /* 出る: 入るより短く、8px 沈みながら消える */
+.undo-bar.swap span { animation:fade-in 200ms var(--ease) } /* 出ているあいだに次を済みにしたら、字だけ入れ替える */
+@keyframes toast-in { from { opacity:0; transform:translateY(8px) } }
+@keyframes toast-out { to { opacity:0; transform:translateY(8px) } }
+.undo-bar span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.undo-bar button { flex:none; font:inherit; font-weight:600; color:var(--toast-ink); background:transparent; border:0; border-radius:8px; padding:0 .75em; min-height:44px; cursor:pointer }
+.undo-bar button:focus-visible { outline-color:var(--toast-ink); outline-offset:-4px }
 /* 初回の取得中だけ、各カードの中身と同じ位置に仮の形を置く */
 .skeleton-row { display:flex; gap:1em; align-items:center; height:2.5em }
 .skeleton-row::before, .skeleton-row::after { content:""; background:var(--line); border-radius:999px }
@@ -568,6 +584,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .settings:not([hidden]) .sheet { animation:sheet-fade 160ms var(--ease) }
   .tabs button:active, .p-add:active, .sheet button:active, .task:active::before, .plant:active::before { transform:none }
   .screen { transition:none }
+  .undo-bar.in { animation:fade-in 160ms var(--ease) }
+  .undo-bar.out { animation:fade-out 160ms var(--ease) forwards }
 }
 </style>
 </head>
@@ -709,6 +727,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
   <footer><div class="notice" id="notice" hidden></div></footer>
 </div>
+
+<div class="undo-bar" id="undo-bar" role="status" hidden><span id="undo-text"></span><button type="button" id="undo-btn">元に戻す</button></div>
 
 <dialog id="task-menu" aria-label="タスクの操作" tabindex="-1">
   <button type="button" id="menu-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>編集</button>
@@ -1259,7 +1279,7 @@ function renderTasks(now){
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
       el.setAttribute('aria-label', (par ? par.text + 'の中の ' : '') + it.text + (it.memo ? '（条件 '+it.memo+'）' : '') + (who ? '（担当 ' + WHO_NAME[who] + '）' : '') + (dueSay && !p ? '（' + dueSay + '）' : '') +
-        (p ? '（完了にします。もう一度押すと取り消し）' : kids ? '（押すと、中のタスクもまとめて完了）' : '（押すと完了）'));
+        (p ? '（完了にしています）' : kids ? '（押すと、中のタスクもまとめて完了）' : '（押すと完了）'));
     });
   }
 }
@@ -1335,7 +1355,7 @@ function showTaskMsg(m){
 function toggleTask(key){
   var p = pend[key];
   if (p && p.state === 'send') return;
-  if (p){ clearTimeout(p.timer); delete pend[key]; render(); return; } // 4秒以内なら取り消し
+  if (p){ clearTimeout(p.timer); delete pend[key]; render(); return; } // チェックの動きのあいだ（POP_MS）にもう一度押したら、書かずにやめる
   var all = (tasks && tasks.items) || [];
   function find(f){ return all.filter(f)[0]; }
   var it = find(function(x){ return taskKey(x) === key; });
@@ -1345,13 +1365,14 @@ function toggleTask(key){
   if (par && pend[taskKey(par)]) return toggleTask(taskKey(par));
   // 親を押したら、待っている子の印は親にまとめる（親のコミットで子も済みになる）
   if (it.sub) all.forEach(function(x){ var k = taskKey(x), q = pend[k]; if (x.parent === it.line && q && q.state === 'wait'){ clearTimeout(q.timer); delete pend[k]; } });
-  pend[key] = { state:'wait', at:Date.now(), line:it.line, text:it.text, under:par ? par.text : '', timer:setTimeout(function(){ commitTask(key); }, 4000) };
+  pend[key] = { state:'wait', at:Date.now(), line:it.line, text:it.text, under:par ? par.text : '', timer:setTimeout(function(){ commitTask(key); }, POP_MS) };
   render(); setTimeout(render, POP_MS);
 }
 function commitTask(key){
   var p = pend[key];
   if (!p) return;
   p.state = 'send'; p.sentAt = Date.now(); render();
+  var undo = offerUndo('「' + p.text + '」を完了');
   function finish(msg){ afterLeave(p, function(){ delete pend[key]; if (msg) showTaskMsg(msg); render(); }); }
   if (isDemo){
     // サーバーと同じく、親なら子も、最後の子なら親も消す
@@ -1361,8 +1382,15 @@ function commitTask(key){
       tasks.items.forEach(function(x){ if (x.parent === me.line) gone[x.line] = 1; });
       if (me.parent != null && !tasks.items.some(function(x){ return x.parent === me.parent && x !== me; })) gone[me.parent] = 1;
     }
+    var removed = tasks.items.filter(function(x){ return gone[x.line]; });
     tasks.items = tasks.items.filter(function(x){ if (gone[x.line]){ tasks.done = (tasks.done || 0) + 1; return false; } return true; });
-    return finish('');
+    finish('');
+    undo.set(function(){
+      tasks.items = tasks.items.concat(removed).sort(function(a, b){ return a.line - b.line; });
+      tasks.done = Math.max(0, (tasks.done || 0) - removed.length);
+      render();
+    });
+    return;
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:p.line, text:p.text, under:p.under }) })
@@ -1371,9 +1399,72 @@ function commitTask(key){
       return res.json().then(function(j){
         if (j && j.tasks){ tasks = j.tasks; lastWrite = Date.now(); } // 読み直したタスクで置き換える
         if (!res.ok) throw new Error(TASK_WRITE_ERR[j && j.error && j.error.code] || ERR[j && j.error && j.error.code] || '完了にできませんでした（' + res.status + '）');
+        return j;
       });
     })
-    .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+    .then(function(j){
+      finish('');
+      undo.set(j && j.undo ? function(){ postUndo('api/tasks', { action:'undone', lines:j.undo }, function(r){ if (r && r.tasks) tasks = r.tasks; }, showTaskMsg); } : null);
+    }, function(e){
+      undo.set(null); finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+}
+// 元に戻す: 完了・済みにしたらすぐ、画面の下に「元に戻す」を10秒出す（札にフォーカスやポインタがあるあいだは消さない）。
+// offerUndo の返す u に、書き込みが終わったら u.set(戻す関数) を渡す（戻せないときは null）。
+// 書き込みの途中で押されたら、終わるのを待ってから戻す
+var undoCur = null, undoTimer = null, undoBar = $('#undo-bar');
+function offerUndo(label){
+  var u = { fn:undefined, wanted:false, set:function(fn){
+    u.fn = fn || null;
+    if (u.wanted){ u.wanted = false; if (u.fn) u.fn(); }
+    else if (!u.fn && undoCur === u) hideUndo();
+  } };
+  undoCur = u;
+  $('#undo-text').textContent = label;
+  // もう出ているときは、字だけ入れ替える。出ていない（か消えかけの）ときは、下から入れる
+  var showing = !undoBar.hidden && !undoBar.classList.contains('out');
+  undoBar.classList.remove('in', 'out', 'swap');
+  void undoBar.offsetWidth; // 同じ動きをもう一度始めるため
+  undoBar.classList.add(showing ? 'swap' : 'in');
+  undoBar.hidden = false;
+  holdUndo(false);
+  return u;
+}
+function holdUndo(hold){ clearTimeout(undoTimer); if (!hold && undoCur) undoTimer = setTimeout(hideUndo, 10000); }
+function hideUndo(){
+  clearTimeout(undoTimer); undoCur = null;
+  if (undoBar.contains(document.activeElement)) document.activeElement.blur();
+  if (undoBar.hidden || undoBar.classList.contains('out')) return;
+  undoBar.classList.remove('in', 'swap');
+  undoBar.classList.add('out');
+}
+// 消える動きが終わったら隠す（途中で次が来て 'in' に変わっていたら隠さない）
+undoBar.addEventListener('animationend', function(e){
+  if (e.target === undoBar && undoBar.classList.contains('out')){ undoBar.classList.remove('out'); undoBar.hidden = true; }
+});
+undoBar.addEventListener('focusin', function(){ holdUndo(true); });
+undoBar.addEventListener('focusout', function(){ holdUndo(false); });
+undoBar.addEventListener('pointerenter', function(){ holdUndo(true); });
+undoBar.addEventListener('pointerleave', function(){ holdUndo(false); });
+$('#undo-btn').addEventListener('click', function(){
+  var u = undoCur;
+  if (!u) return;
+  hideUndo();
+  if (u.fn === undefined) u.wanted = true; else if (u.fn) u.fn();
+});
+// 戻す内容を送る。apply(j) で読み直した内容を当て、うまくいかなければ say(知らせ) で出す
+function postUndo(url, body, apply, say){
+  fetch(url, { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        apply(j); lastWrite = Date.now();
+        var code = j && j.error && j.error.code;
+        if (!res.ok) throw new Error(code === 'conflict' ? 'ファイルが書き換えられていて、元に戻せませんでした' :
+          TASK_WRITE_ERR[code] || ERR[code] || '元に戻せませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ render(); }, function(e){ say(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。元に戻せていません'); render(); });
 }
 function pressTask(key){ if (key) toggleTask(key); }
 ['#task-list', '#later-list', '#home-shop-list', '#shop-list'].forEach(function(sel){
@@ -1862,10 +1953,10 @@ $('#add-form').addEventListener('submit', function(e){
 var care = {
   plants: { id:'plant', view:'v-plants', api:'api/plants', file:'plants.md', env:'PLANTS_GITHUB_PATH', unit:'鉢', noun:'植物',
     emptyDue:'今日あげる植物はありません', emptyFile:'plants.md に植物がありません',
-    checking:'水やり済みに（タップで取り消し）', hint:'（押すと今日水やりしたことにします）' },
+    checking:'水やり済みにしています', hint:'（押すと今日水やりしたことにします）' },
   cats: { id:'cat', view:'v-cats', api:'api/cats', file:'cats.md', env:'CATS_GITHUB_PATH', unit:'件', noun:'猫の世話',
     emptyDue:'いまやることはありません', emptyFile:'cats.md に世話がありません',
-    checking:'済みに（タップで取り消し）', hint:'（押すと、いまやったことにします）' }
+    checking:'済みにしています', hint:'（押すと、いまやったことにします）' }
 };
 Object.keys(care).forEach(function(k){ var c = care[k]; c.kind = k; c.data = null; c.pend = {}; c.msg = ''; c.msgTimer = null; c.focus = ''; });
 function careKey(p){ return p.line + '\t' + p.name; }
@@ -2100,25 +2191,28 @@ function showCareMsg(c, m){
   c.msg = m; clearTimeout(c.msgTimer);
   c.msgTimer = setTimeout(function(){ c.msg = ''; render(); }, 10000);
 }
-// 押してから4秒は取り消せる。そのあと GitHub のファイルのその行の📅を今日（猫はいまの日時）にする
+// 押したらすぐ、GitHub のファイルのその行の📅を今日（猫はいまの日時）にする。戻すのは画面の下の「元に戻す」
 function toggleCare(c, key){
   var pd = c.pend[key];
   if (pd && pd.state === 'send') return;
   if (pd){ clearTimeout(pd.timer); delete c.pend[key]; render(); return; }
   var p = ((c.data && c.data.items) || []).filter(function(x){ return careKey(x) === key; })[0];
   if (!p) return;
-  c.pend[key] = { state:'wait', at:Date.now(), line:p.line, name:p.name, timer:setTimeout(function(){ commitCare(c, key); }, 4000) };
+  c.pend[key] = { state:'wait', at:Date.now(), line:p.line, name:p.name, timer:setTimeout(function(){ commitCare(c, key); }, POP_MS) };
   render(); setTimeout(render, POP_MS);
 }
 function commitCare(c, key){
   var pd = c.pend[key];
   if (!pd) return;
   pd.state = 'send'; pd.sentAt = Date.now(); render();
+  var undo = offerUndo('「' + pd.name + '」を' + (c.kind === 'plants' ? '水やり済みに' : '済みに'));
   function finish(msg){ afterLeave(pd, function(){ delete c.pend[key]; if (msg) showCareMsg(c, msg); render(); }); }
   if (isDemo){
-    var t = new Date();
-    c.data.items.forEach(function(x){ if (careKey(x) === key){ x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); if (c.kind === 'cats') x.time = pad2(t.getHours()) + ':' + pad2(t.getMinutes()); } });
-    return finish('');
+    var t = new Date(), was = [];
+    c.data.items.forEach(function(x){ if (careKey(x) === key){ was.push({ x:x, last:x.last, time:x.time }); x.last = t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); if (c.kind === 'cats') x.time = pad2(t.getHours()) + ':' + pad2(t.getMinutes()); } });
+    finish('');
+    undo.set(was.length ? function(){ was.forEach(function(w){ w.x.last = w.last; w.x.time = w.time; }); render(); } : null);
+    return;
   }
   fetch(c.api, { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:pd.line, name:pd.name }) })
@@ -2128,9 +2222,15 @@ function commitCare(c, key){
         if (j && j[c.kind]){ c.data = j[c.kind]; lastWrite = Date.now(); } // 読み直した内容で置き換える
         var code = j && j.error && j.error.code;
         if (!res.ok) throw new Error(code === 'conflict' ? c.file + ' が書き換えられていたので、読み直しました' : TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
+        return j;
       });
     })
-    .then(function(){ finish(''); }, function(e){ finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+    .then(function(j){
+      finish('');
+      var u = j && j.undo;
+      undo.set(u ? function(){ postUndo(c.api, { action:'undo', line:u.line, raw:u.raw, prev:u.prev }, function(r){ if (r && r[c.kind]) c.data = r[c.kind]; }, function(m){ showCareMsg(c, m); }); } : null);
+    }, function(e){
+      undo.set(null); finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
 }
 Object.keys(care).forEach(function(k){
   var c = care[k], box = $('#' + c.view);

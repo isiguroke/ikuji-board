@@ -5,6 +5,10 @@
 //   line はファイルの何行目か（/api/data が返したもの）、name はそのときの表示の名前。
 //   その行の名前が変わっていたら（エージェントが書き換えた直後など）、同じ名前の行が1つだけのときに限ってそちらを使う。
 //   どちらでもなければ書き換えずに conflict を返す。📅がない行には「 📅 今日」を足す。
+//   書き換えたときは、戻すのに使う undo（行の番号・書き換えたあとの行・書き換える前の行）も返す。
+// 戻す: { "action": "undo", "line": 3, "raw": "- パキラ 💧7 📅 2026-12-21", "prev": "- パキラ 💧7 📅 2026-12-14" }
+//   「済み」が返した undo をそのまま送る。raw と同じ行（ずれていたら元の行にいちばん近いもの）を prev に戻す。
+//   📅の日付だけが違うときに限る（ほかが違えば bad_request）。行が見つからなければ conflict。
 // 返すもの: { ok: true, plants: <読み直した植物> } か { error: { code } }
 //
 // 使う環境変数はタスクと同じ（TASKS_GITHUB_*）。ファイルのパスは PLANTS_GITHUB_PATH（既定 plants.md）。
@@ -42,6 +46,11 @@ export function careHandler(opt) {
       if (!change) return json({ error: { code: 'bad_request' } }, 400);
       return commitFile(cfg, change, parseCare, opt.remember, opt.key);
     }
+    if (body && body.action === 'undo') {
+      const change = careUndo(body, opt.message);
+      if (!change) return json({ error: { code: 'bad_request' } }, 400);
+      return commitFile(cfg, change, parseCare, opt.remember, opt.key);
+    }
     // 植物の最初の版は action: 'water' を送っていた。古い画面が残っていても動くように受け付ける
     if (!body || (body.action !== 'done' && body.action !== 'water') || !Number.isInteger(body.line) || body.line < 0 || typeof body.name !== 'string') {
       return json({ error: { code: 'bad_request' } }, 400);
@@ -63,9 +72,27 @@ export function careHandler(opt) {
       const cur = before.items.find((it) => it.line === at);      // もう記録してある（植物は同じ日、猫は同じ分）なら書き換えない
       if (cur.last === now.date && (!opt.withTime || cur.time === now.time)) return { unchanged: true };
       const rest = CARE_DATE.test(m[2]) ? m[2].replace(CARE_DATE, '📅 ' + stamp) : m[2].replace(/\s+$/, '') + ' 📅 ' + stamp;
+      const prev = lines[at];
       lines[at] = m[1] + rest;
-      return { message: opt.message(body.name.slice(0, 60)) };
+      return { message: opt.message(body.name.slice(0, 60)), extra: { undo: { line: at, raw: lines[at], prev } } };
     }, parseCare, opt.remember, opt.key);
+  };
+}
+
+// 「済み」を戻す: 書き換えたあとの行（raw）を、書き換える前の行（prev）に戻す。📅の日付のほかは同じでないと受け付けない
+export function careUndo(body, message) {
+  const { line, raw, prev } = body;
+  const ok = (s) => typeof s === 'string' && s.length <= 2000 && !/[\r\n]/.test(s) && CARE_LINE.test(s);
+  if (!Number.isInteger(line) || line < 0 || !ok(raw) || !ok(prev) || raw === prev) return null;
+  const bare = (s) => s.replace(CARE_DATE, '').replace(/\s+/g, ' ').trim();
+  if (bare(raw) !== bare(prev)) return null;
+  return (lines, before) => {
+    let at = lines[line] === raw ? line : -1;
+    if (at < 0) lines.forEach((x, i) => { if (x === raw && (at < 0 || Math.abs(i - line) < Math.abs(at - line))) at = i; });
+    if (at < 0) return { error: { code: 'conflict' } };
+    const item = before.items.find((it) => it.line === at);
+    lines[at] = prev;
+    return { message: message(((item && item.name) || '').slice(0, 60)) + ' を取り消し' };
   };
 }
 
