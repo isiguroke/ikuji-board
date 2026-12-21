@@ -2098,6 +2098,8 @@ function agoText(p, last, now){
 }
 // 今やるか・表示の言葉・並べる順のための数
 // ago: 植物は「これから」を「あと○日」ではなく、最後に水をあげてから「○日前」で出す
+// 次の時刻が今日でなければ「あした」などを前に付ける（0:01 だけだと、今日の0時に見える）
+function dayWord(t, today){ var d = Math.round((dayStart(t) - today) / 86400000); return d <= 0 ? '' : d === 1 ? 'あした ' : md(t) + ' '; }
 function careState(p, now, ago){
   var today = dayStart(now), last = careLast(p);
   if (!p.every) return { due:false, free:true, sort:1e15, label: last != null ? '前回 ' + agoText(p, last, now) : '記録なし' };
@@ -2108,7 +2110,7 @@ function careState(p, now, ago){
     var dueAt = last + p.every * HOUR, lateMs = now - dueAt;
     if (lateMs >= 0) return { due:true, late:lateMs >= HOUR ? 1 : 0, sort:lateMs, label: lateMs >= HOUR ? Math.floor(lateMs / HOUR) + '時間遅れ' : '今' };
     var left = -lateMs;
-    return { due:false, sort:dueAt, label: done + 'あと' + (left >= HOUR ? Math.floor(left / HOUR) + '時間' : Math.ceil(left / MIN) + '分') + '（' + hm(dueAt) + '）' };
+    return { due:false, sort:dueAt, label: done + 'あと' + (left >= HOUR ? Math.floor(left / HOUR) + '時間' : Math.ceil(left / MIN) + '分') + '（' + dayWord(dueAt, today) + hm(dueAt) + '）' };
   }
   var dueDay = addDay(dayStart(last), p.every), late = Math.round((today - dueDay) / 86400000);
   if (late >= 0) return { due:true, late:late, sort:late * 86400000, label: late > 0 ? late + '日遅れ' : '今日' };
