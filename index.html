@@ -651,7 +651,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
       </div>
     </div></section>
         <div class="bath" id="bath">
-          <span><span class="bath-t">沐浴</span><span class="bath-s" id="bath-s"></span></span>
+          <span><span class="bath-t">おふろ</span><span class="bath-s" id="bath-s"></span></span>
           <span class="bath-v" id="bath-v">—</span>
         </div>
       </div>
@@ -930,7 +930,7 @@ function derive(json, now){
     diaper: { n:changes.filter(function(c){ return c.start >= from; }).length }
   };
 
-  // お風呂: 種類の名前に Bath を含む記録（いちばん新しいもの）
+  // おふろ: 種類の名前に Bath を含む記録（いちばん新しいもの）
   var bath = null;
   for (var bi = recs.length - 1; bi >= 0; bi--) if (recs[bi].t <= now && /bath/i.test(recs[bi].type || '')){ bath = { t:recs[bi].t }; break; }
 
@@ -951,7 +951,7 @@ function derive(json, now){
 
 var careKinds = {
   Formula:['ミルク','var(--c-feed)'], BreastFeeding:['母乳','var(--c-breast)'], ExpressedBreastMilk:['搾母乳','var(--c-expressed)'],
-  Pee:['おしっこ','var(--c-diaper)'], Poop:['うんち','var(--c-poop)'], Bath:['沐浴','#efb433'], Memo:['メモ','#89939e']
+  Pee:['おしっこ','var(--c-diaper)'], Poop:['うんち','var(--c-poop)'], Bath:['おふろ','#efb433'], Memo:['メモ','#89939e']
 };
 var careMinute, careSource;
 $('#care-track').addEventListener('click', function(e){
@@ -2683,7 +2683,7 @@ function demoCareDay(start){
   function log(type, minute, fields){
     records.push(Object.assign({ type:type, datetime:new Date(start + minute * MIN).toISOString() }, fields));
   }
-  // 起床の目安（0時からの分）と起きている時間。夜間は短め、夕方は沐浴をはさむ。
+  // 起床の目安（0時からの分）と起きている時間。夜間は短め、夕方はおふろをはさむ。
   var slots = [[78,36],[275,40],[462,73],[625,67],[784,85],[951,62],[1090,94],[1295,48]];
   slots.forEach(function(slot, i){
     var wake = slot[0] + pick(31) - 15, awake = slot[1] + pick(17) - 8;
