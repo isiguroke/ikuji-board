@@ -30,7 +30,7 @@
   --radius:10px;
   /* 字の大きさは全タブ共通の3段: 本文 --fs（タブのメニュー・見出し・行）、小 --fs-s（件数・期限・時刻・グループ名）、大きい数字（時計・気温・経過時間） */
   --fs:clamp(14px, min(1.2vw, 2.15vh), 26px);
-  --fs-s:calc(var(--fs) * .8);
+  --fs-s:max(12px, calc(var(--fs) * .8)); /* 字の大きさは --fs（本文）と --fs-s（小）の2段。見出し・大きい数字だけ別 */
   --inset:calc(var(--fs) * 2); /* カードの左右の内側。時計と日付もこの分だけ内に入れて、カードの中の字と左右の端をそろえる */
   --small:var(--fs-s);
   --ease:cubic-bezier(.16,1,.3,1); /* beUI の ease-out */
@@ -84,7 +84,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 @keyframes dg-out { to { transform:translateY(-80%); opacity:0; filter:blur(3px) } }
 
 /* Animated Badge（sm）: 枠と薄い面と字が同じ色の小さな札 */
-.chip { display:inline-flex; align-items:center; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--warn-ink); background:rgba(249,163,0,.1); border:1px solid rgba(249,163,0,.3); border-radius:6px }
+.chip { display:inline-flex; align-items:center; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--ink); background:color-mix(in srgb, currentColor 10%, transparent); border-radius:4px } /* 「今日」の札と同じ形・色 */
 
 /* Tabs: 面の上に並べ、選んだタブの下を塗りつぶした選択背景（.tabs-ind）がすべる。スマホは下線（下の縦長の画面の指定） */
 .tabs { position:relative; isolation:isolate; align-self:center; display:flex; padding:.25em; font-size:var(--fs); background:var(--face); border:1px solid var(--line); border-radius:var(--radius) }
@@ -92,10 +92,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .tabs-ind.still { transition:none }
 .tabs button { position:relative; z-index:1; font:inherit; font-weight:500; line-height:1.5; color:var(--muted); background:transparent; border:0; border-radius:max(4px, calc(var(--radius) - .25em)); padding:.375em 1em; cursor:pointer; white-space:nowrap; transition:color 200ms var(--ease) }
 .tabs button svg { display:block; width:1.25em; height:1.25em; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
-#tab-dash, #tab-shop { padding-top:.5em; padding-bottom:.5em } /* アイコン（1.25em）の高さを、字の行（1.5em）とそろえる */
+#tab-shop { padding-top:.5em; padding-bottom:.5em } /* アイコン（1.25em）の高さを、字の行（1.5em）とそろえる */
 .tabs button[aria-selected="true"] { color:var(--bg) }
 /* いまやるの件数: タブの名前の右の小さな札。遅れがあれば赤、なければ黄（期限の札と同じ色） */
-.tab-badge { display:inline-flex; align-items:center; justify-content:center; min-width:1.5em; height:1.5em; margin-left:.375em; padding:0 .4em; font-size:var(--fs-s); font-weight:500; line-height:1; vertical-align:.1em; border-radius:4px; color:inherit; background:color-mix(in srgb, currentColor 14%, transparent); font-variant-numeric:tabular-nums }
+.tab-badge { display:inline-flex; align-items:center; justify-content:center; min-width:1.5em; height:1.5em; margin-left:.375em; padding:0 .4em; font-size:var(--fs-s); font-weight:500; line-height:1; vertical-align:.1em; border-radius:999px; color:inherit; background:color-mix(in srgb, currentColor 14%, transparent); font-variant-numeric:tabular-nums }
 /* 件数は色をつけず、タブの字の色を薄く敷くだけ（選択中のタブでも同じ式で明暗が合う）。遅れているときだけ赤 */
 .tab-badge.late, .tabs button[aria-selected="true"] .tab-badge.late { color:#fff; background:var(--over) }
 .tabs:not(.ready) button[aria-selected="true"] { background:var(--ink) } /* JS が丸を置くまでの代わり */
@@ -127,7 +127,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .care-band { top:2.55em; height:3.8em; background:var(--c-sleep); border-radius:.65em; overflow:hidden; white-space:nowrap; box-shadow:inset 0 0 0 1px var(--face); container-type:inline-size }
 .care-band.awake { background:color-mix(in srgb,var(--c-sleep) 32%,white) }
 .care-band.inferred { background:color-mix(in srgb,var(--face) 65%,var(--ink)) }
-.care-band span { display:block; font-size:.9em }
+.care-band span { display:block }
 @container (max-width: 6.5em) { .care-band span { display:none } }
 @container (max-width: 2.6em) { .care-band b { display:none } }
 #care-track button:is(:focus-visible,:hover) { outline:2px solid var(--ink); outline-offset:-2px }
@@ -155,7 +155,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 }
 .daily-date { color:var(--muted) }
 #v-board { overflow-y:auto; grid-template-rows:100%; grid-auto-rows:max-content; grid-template-columns:minmax(0,1fr); gap:var(--gap); font-size:var(--fs) }
-#v-board { --fs-s:max(12px,calc(var(--fs) * .8)); --muted:color-mix(in srgb,var(--ink) 72%,var(--face)) }
+#v-board { --muted:color-mix(in srgb,var(--ink) 72%,var(--face)) }
 .kid-overview { display:grid; grid-template-rows:minmax(0,1fr); grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); min-height:0 }
 .kid-list { min-height:0; overflow-y:auto; scrollbar-width:thin }
 .kid-list > .card + * { border-top:1px solid var(--line-2) }
@@ -177,7 +177,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .title { font-weight:500; line-height:1.5 }
 .big { font-size:1.6em; white-space:nowrap }
 .big .digit { display:inline-block; text-align:center }
-.big .next-label { font-size:.55em; margin-right:.5em; color:var(--muted) }
+.big .next-label { font-size:var(--fs-s); margin-right:.5em; color:var(--muted) }
 .big .sep { display:inline-block; width:.31em; text-align:center; position:relative; top:-.11em }
 .sub, .note, .total { grid-column:1/-1; line-height:1.5; overflow-wrap:anywhere }
 .sub { grid-row:2; color:var(--ink-2) }
@@ -248,7 +248,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .group:first-child { margin-top:0 }
 /* タスクの欄の「お世話」「やること」「買い物」は、本文と同じ大きさの灰色の字。
    カードの名前「タスク」（白）とは色で、下のピクトグラムの見出しとは大きさで見分ける。下の中身とは広めにあける */
-#task-list .group { font-size:var(--fs); color:var(--ink-2); margin-top:2em; padding-bottom:.75em }
+#task-list .group { color:var(--ink-2); margin-top:2em; padding-bottom:.75em }
 #task-list .group:first-child { margin-top:.5em }
 .task, .plant { position:relative; display:flex; align-items:center; gap:1em; padding:.45em 0; line-height:1.5; cursor:pointer; border-radius:.5em; -webkit-tap-highlight-color:transparent }
 /* 丸いチェック欄 */
@@ -260,7 +260,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task.has-memo::before, .task.has-memo.checking::after { grid-area:1 / 1; justify-self:center }
 .task.has-memo.checking::after { position:static; margin:0 }
 .task-copy { display:flex; align-items:center; gap:1em; min-width:0 }
-.task-memo { grid-column:2 / -1; font-size:.85em; line-height:1.5; color:#737373; overflow-wrap:anywhere }
+.task-memo { grid-column:2 / -1; font-size:var(--fs-s); line-height:1.5; color:#737373; overflow-wrap:anywhere }
 @media (prefers-color-scheme:dark) {
   .task-memo { color:#828282 }
 }
@@ -278,10 +278,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .who-head .who-sq { flex:none; width:1.5em; height:1.5em; color:var(--ink-2) } /* タスクの名前より目立たないよう、灰色の細い線で控えめに。線の左端は viewBox でチェックの丸の左端にそろえる（HEAD_BOX） */
 .task-due { margin-left:auto }
 /* 子タスク: 親の下に、少し小さく字下げして出す（丸やチェックも字に合わせて小さくなる） */
-.task.child { margin-left:2em; font-size:.875em; padding:.35em 0 }
+.task.child { margin-left:2em; padding:.35em 0 }
 .dash-lists .panel.drop { box-shadow:inset 0 0 0 2px var(--accent) }
 .dash-lists .panel.drop .p-title { color:var(--accent) }
-.stage-empty { color:var(--muted); font-size:.875em; line-height:1.6; padding:.5em 0 }
+.stage-empty { color:var(--muted); font-size:var(--fs-s); line-height:1.6; padding:.5em 0 }
 body.dragging .stage-empty { display:none }
 .task.checking .task-who { opacity:.5 }
 /* 担当のドラッグ: 長押しの印やメニューを出さない。持ち上げた行は浮いた札にして指に付いてくる。元の行は薄く残す */
@@ -322,6 +322,7 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .p-add { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
 .p-add[hidden] { display:none }
 .p-add svg { width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:3.5; stroke-linecap:round }
+#task-menu:focus { outline:none }
 #task-menu { position:fixed; inset:auto; margin:0; padding:6px; width:min(12em,90vw); background:var(--face); color:var(--ink); border:1px solid var(--line-2); border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.16); font-size:max(16px,var(--fs)) }
 #task-menu::backdrop { background:transparent }
 #task-menu button, #edit-list button { display:flex; align-items:center; gap:12px; padding:10px 12px; width:100%; min-height:44px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere }
@@ -361,7 +362,7 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .food-chart .bar.lead { fill:var(--ink) }
 .food-chart .grid { stroke:var(--line-2); stroke-width:1 }
 .food-chart .avg { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:6 4; fill:none }
-.food-chart text { fill:var(--muted); font-family:var(--font); font-size:12px }
+.food-chart text { fill:var(--muted); font-family:var(--font); font-size:var(--fs-s) }
 .food-chart text.val { fill:var(--ink); font-weight:600 }
 .food-chart text.x { fill:var(--muted) }
 .food-chart text.x.today { fill:var(--ink); font-weight:600 }
@@ -422,12 +423,6 @@ footer { font-size:var(--small) }
 @keyframes loading-pulse { to { opacity:.45 } }
 .notice.err { color:var(--over-ink) }
 
-/* 設定ボタン: ふだんは隠し、画面に触る・マウスを動かす・リモコンを押すと8秒だけ出す */
-.gear { position:fixed; z-index:3; right:calc(var(--pad) * .5 + env(safe-area-inset-right,0px)); bottom:calc(var(--pad) * .5 + env(safe-area-inset-bottom,0px));
-  font-size:var(--small); line-height:0; color:var(--ink); background:var(--face); border:1px solid var(--line-2); border-radius:50%; padding:.5em; cursor:pointer;
-  opacity:0; pointer-events:none; transition:opacity .3s }
-.gear svg { width:1.4em; height:1.4em; display:block }
-.gear.show, .gear:focus-visible { opacity:1; pointer-events:auto }
 button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
 
 /* 設定・タスクの追加（Center Morph Modal: 中心から広がって出る） */
@@ -451,7 +446,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .sheet .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-top:4px }
 /* Button: ふだんは枠だけ（outline）、決めるボタンは塗りつぶす */
 .sheet button { font-weight:500; background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:8px 16px; cursor:pointer }
-#demo-btn { margin-right:auto; padding-inline:4px; border-color:transparent; color:var(--ink-2); font-size:.875em }
 @media (max-width:360px) {
   .sheet button { padding-inline:12px }
 }
@@ -461,7 +455,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .sheet .date-open { display:flex; align-items:center; justify-content:space-between; width:100%; padding:8px 12px; border-radius:12px; background:var(--well); font-weight:400 }
 .date-open svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round }
 .date-open.empty { color:var(--muted) }
-#calendar { width:min(400px, 100% - 32px); max-height:calc(100% - 32px); padding:20px; color:var(--ink); font-size:16px; gap:16px }
+#calendar { width:min(400px, 100% - 32px); max-height:calc(100% - 32px); padding:20px; color:var(--ink); font-size:max(16px, var(--fs)); gap:16px }
 #calendar:not([open]) { display:none }
 #calendar::backdrop { background:rgba(0,0,0,.45) }
 .sheet-head, .cal-month { display:flex; align-items:center; justify-content:space-between; gap:4px }
@@ -471,7 +465,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .sheet-head svg, .cal-month svg { width:20px; height:20px; display:block; margin:auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 #calendar select { width:auto; padding:4px; border:0; font-weight:500; background-color:var(--face) }
 .cal-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); row-gap:4px; text-align:center; align-items:center }
-.cal-grid span { font-size:14px; line-height:24px; color:var(--muted); margin-bottom:4px }
+.cal-grid span { font-size:.875em; line-height:24px; color:var(--muted); margin-bottom:4px }
 #calendar .cal-day { width:100%; max-width:44px; justify-self:center; font-weight:400 }
 #calendar [aria-current=date] { border-color:var(--ink) }
 #calendar .cal-day:focus-visible { outline-offset:-2px; outline-color:var(--accent) }
@@ -485,9 +479,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
 /* 縦長・正方形に近い画面（スマホ縦、iPad縦）は縦に並べる */
 @media (max-aspect-ratio: 5/4) {
-  :root { --fs:clamp(14px, 4vw, 20px) }
-  header { grid-template-columns:auto 1fr }
-  .clock { font-size:clamp(32px, min(10vw, 6vh), 120px) }
+  /* スマホは字をひとまわり小さく（幅390pxで本文14px）。小さい字は12pxより下げない */
+  :root { --fs:clamp(13px, 3.6vw, 18px) }
+  /* スマホは時計を出さない（時刻は端末の上に出ている）。日付は右に寄せ、その下にタブ */
+  header { grid-template-columns:minmax(0,1fr) }
+  .clock { display:none }
+  .date { margin:0 }
   #v-board { grid-template-rows:none; align-content:start }
   .kid-overview { display:contents }
   #v-board .panel, .kid-list { overflow:visible }
@@ -495,9 +492,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .disc { width:3.5em; height:3.5em }
   .big { font-size:1.375em }
   .tabs { grid-column:1 / -1; grid-row:2; justify-self:stretch } /* タブの帯を、下のカードと同じ左右の端までのばす */
-  .tabs button { flex:1; display:flex; justify-content:center; align-items:center }
-  /* スマホは下線のタブ: 帯の下に細い線を引き、選んだタブの下だけ濃い線（.tabs-ind はタブと同じ箱のまま下端に線を描く） */
-  .tabs { padding-bottom:0; background:transparent; border:0; border-bottom:1px solid var(--line-2); border-radius:0 }
+  /* スマホは下線のタブ: 左に寄せて文字の幅だけ並べ、帯の下に細い線、選んだタブの文字の下だけ濃い線
+     （.tabs-ind はタブと同じ箱のまま下端に線を描く。タブの左右に余白を持たせないので、線は文字の幅になる） */
+  .tabs { justify-content:flex-start; gap:1.75em; padding:0; background:transparent; border:0; border-bottom:1px solid var(--line-2); border-radius:0 }
+  .tabs button { flex:none; display:flex; align-items:center; padding:.25em 0 .75em }
   .tabs button[aria-selected="true"] { color:var(--ink) }
   .tabs-ind { background:transparent; box-shadow:none; border-radius:0 }
   .tabs-ind::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--ink) }
@@ -512,8 +510,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "tasks" "weather" }
   .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
   .p-agenda { max-height:30vh; overflow:hidden }
-  :root { --inset:calc(var(--fs) * 1.25) } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
-  .panel { padding:1.25em var(--inset) }
+  /* スマホはカードで囲まず、見出しと余白で区切る。字の左右の端は画面の余白にそろえる（時計・日付も --inset でそろう） */
+  :root { --inset:0px }
+  .panel { padding:0; background:transparent; border:0; border-radius:0 }
+  #v-board, .dash, .dash-lists, .plants, .shop { row-gap:48px }
+  .screen { row-gap:40px } /* タブと最初の欄の間 */
+  header { row-gap:24px } /* 日付とタブの間 */
+  /* スクロールする欄は左右に .75em・上に .5em だけ広げる。リストの左右のはみ出し（フォーカスの枠・期限の札）と
+     見出しの「…」ボタンの上を欠けさせず、横にはみ出して指で左右に動いてしまわないように */
+  #v-board, .dash, .plants { margin:-.5em -.75em 0; padding:.5em .75em 0; overflow-x:hidden; touch-action:pan-y }
 
   /* ねこ・植物も、ダッシュボードと同じく画面ごと縦にスクロールし、欄の高さで行を途中で切らずに全部出す */
   .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start;
@@ -527,14 +532,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
 @media (max-width: 600px) {
   .screen {
-    padding-left:calc(10px + env(safe-area-inset-left,0px));
-    padding-right:calc(10px + env(safe-area-inset-right,0px));
+    padding-left:calc(24px + env(safe-area-inset-left,0px));
+    padding-right:calc(24px + env(safe-area-inset-right,0px));
   }
-}
-@media (max-width: 600px) and (max-aspect-ratio: 5/4) {
-  /* 両端のアイコンをカード内の文字にそろえ、件数が増えたら左右均等に詰める */
-  .tabs button { padding-inline:clamp(.25em, 5vw - 12px, .5em) }
-  #tab-dash, #tab-shop { flex:0 1 3.25em }
 }
 
 /* 動き（beUI の press と ease-out）
@@ -542,8 +542,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
    - マウスのある端末だけ、指したときに面を少し明るく（スマホ・テレビでは出さない）
    - スマホでは、見た目はそのままで押せる範囲を上下 44px に
    - 設定・追加の画面は、中心から少し大きくなりながら出る */
-.p-add, .sheet button, .gear { transition:transform 120ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease), opacity .3s }
-.tabs button:active, .p-add:active, .sheet button:active, .gear:active { transform:scale(.97) }
+.p-add, .sheet button { transition:transform 120ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease), opacity .3s }
+.tabs button:active, .p-add:active, .sheet button:active { transform:scale(.97) }
 @media (hover: hover) and (pointer: fine) {
   .tabs button:not([aria-selected="true"]):hover { color:var(--ink) }
   .p-add:hover, .sheet button:not(.primary):hover { background:var(--well) }
@@ -565,8 +565,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .clock .dg .out { display:none }
   .tabs-ind, .tabs button { transition:none }
   .settings:not([hidden]) .sheet { animation:sheet-fade 160ms var(--ease) }
-  .tabs button:active, .p-add:active, .sheet button:active, .gear:active, .task:active::before, .plant:active::before { transform:none }
-  .screen, .gear { transition:none }
+  .tabs button:active, .p-add:active, .sheet button:active, .task:active::before, .plant:active::before { transform:none }
+  .screen { transition:none }
 }
 </style>
 </head>
@@ -575,11 +575,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   <header>
     <div class="clock" id="clock">--:--</div>
     <nav class="tabs" role="tablist" aria-label="表示の切り替え"><span class="tabs-ind" aria-hidden="true"></span>
-      <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1" aria-label="ダッシュボード" title="ダッシュボード"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+      <button type="button" role="tab" id="tab-dash" data-view="dash" aria-controls="v-dash" aria-selected="false" tabindex="-1">きょう</button>
       <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">こども</button>
       <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
       <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
-      <button type="button" role="tab" id="tab-shop" data-view="shop" aria-controls="v-shop" aria-selected="false" tabindex="-1" aria-label="買い物" title="買い物"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h3l2.5 12a2 2 0 0 0 2 1.5H18a2 2 0 0 0 2-1.5l2-8H6"/><circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/></svg></button>
     </nav>
     <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
@@ -710,26 +709,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   <footer><div class="notice" id="notice" hidden></div></footer>
 </div>
 
-<button type="button" class="gear" id="open-settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
-
-<div class="settings" id="settings" hidden>
-  <form class="sheet" id="settings-form" autocomplete="off">
-    <div class="sheet-head">
-      <h2>設定</h2>
-      <button type="button" id="close-btn" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>
-    <label for="birthday">誕生日
-      <input type="date" id="birthday">
-    </label>
-    <div class="msg" id="settings-msg"></div>
-    <div class="row">
-      <button type="button" id="demo-btn">デモで表示</button>
-      <button type="submit" class="primary">保存</button>
-    </div>
-  </form>
-</div>
-
-<dialog id="task-menu" aria-label="タスクの操作">
+<dialog id="task-menu" aria-label="タスクの操作" tabindex="-1">
   <button type="button" id="menu-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>編集</button>
   <button type="button" id="menu-add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>追加</button>
 </dialog>
@@ -808,11 +788,12 @@ var FEED_TYPES = ['BreastFeeding','Formula','ExpressedBreastMilk'];
 // 記録が少なくて「いつもの間隔」が出せないときに使う値
 var DEFAULT = { feed:3 * HOUR, sleep:1.5 * HOUR, awake:1.5 * HOUR, diaper:3 * HOUR };
 
-var BKEY = 'ikuji-board-birthday';
 function lsGet(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
 function lsSet(k, v){ try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e){} }
 // 前の版でこの端末に保存していたフィードURLは、もう使わないので消す
 lsSet('ikuji-board-feed-url', '');
+// 誕生日は GitHub（Cloudflare 経由）からだけ読む。前の版の設定画面でこの端末に保存した誕生日も消す
+lsSet('ikuji-board-birthday', '');
 // 生後○日目: 生まれた日を1日目として数える。誕生日が未設定・未来なら 0
 function ageDays(s, d){
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
@@ -1103,7 +1084,7 @@ var mode = null, cal = null, serverBirthday = '';
 // ダッシュボード用: tasks = GitHub の Markdown から読んだタスク、weather = Open-Meteo の天気（どちらも Cloudflare 版だけ）
 var tasks = null, weather = null;
 // 植物・猫のタブで読んだ内容は、下の care.plants.data / care.cats.data に入れる（Cloudflare 版だけ）
-function birthday(){ return lsGet(BKEY) || serverBirthday; }
+function birthday(){ return serverBirthday; }
 
 function dayStart(t){ var d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
 
@@ -1227,8 +1208,10 @@ function renderTasks(now){
   }
   if (!shop.length) addLi(slist, 'msg-line', '買うものはありません');
   draw(slist, shop, null);
+  // 買い物はダッシュボードのカードだけで見るので、空でもカードを出し、追加ボタンを使えるようにする
+  if (!shop.length) addLi(homeShop, 'msg-line', '買うものはありません');
   draw(homeShop, shop, null);
-  homeShop.parentNode.hidden = !homeShop.childElementCount;
+  homeShop.parentNode.hidden = false;
   // 両カードで担当の順と見出しを揃え、空の担当欄はドラッグ中だけ開く。
   function drawCard(box, rows){
     if (!rows.length) addLi(box, 'stage-empty', 'ここにタスクをドラッグして移動');
@@ -1682,7 +1665,7 @@ function chooseDate(value){
 }
 if (calendar.showModal){
   for (var m = 0; m < 12; m++) calMonth.add(new Option((m+1)+'月', m));
-  [$('#birthday'), $('#add-due'), $('#care-last')].forEach(function(field){
+  [$('#add-due'), $('#care-last')].forEach(function(field){
     var button = document.createElement('button'), label = field.parentNode;
     button.type = 'button'; button.className = 'date-open'; button.id = field.id+'-open';
     button.setAttribute('aria-haspopup', 'dialog');
@@ -1691,7 +1674,7 @@ if (calendar.showModal){
     button.onclick = function(){
       dateField = field;
       var d = field.value ? new Date(ymdDay(field.value)) : new Date();
-      $('#cal-title').textContent = field.id === 'birthday' ? '誕生日' : field.id === 'care-last' ? '前回の記録' : '期限';
+      $('#cal-title').textContent = field.id === 'care-last' ? '前回の記録' : '期限';
       drawMonth(d.getFullYear(), d.getMonth());
       calendar.showModal();
       (calendar.querySelector('[aria-pressed=true]') || calendar.querySelector('[aria-current=date]') || calYear).focus();
@@ -1730,7 +1713,6 @@ function closeOnBackdrop(box, close){
   });
 }
 closeOnBackdrop(calendar, function(){ calendar.close(); });
-closeOnBackdrop($('#settings'), closeSettings);
 closeOnBackdrop($('#add-box'), closeAdd);
 var taskMenu = $('#task-menu'), editing = null, editingCare = null;
 closeOnBackdrop(taskMenu, function(){ taskMenu.close(); });
@@ -1752,18 +1734,22 @@ function editableItems(){
   return Array.prototype.map.call(rows, function(row){ return taskByKey(row.getAttribute('data-key')); }).filter(Boolean);
 }
 document.querySelectorAll('.p-add').forEach(function(btn){
-  btn.onclick = function(){
+  btn.onclick = function(e){
     addFrom = btn;
     editingCare = btn.closest('#v-plants') ? care.plants : btn.closest('#v-cats') ? care.cats : null;
     $('#menu-edit').disabled = !editableItems().length;
     taskMenu.setAttribute('aria-label', btn.getAttribute('aria-label'));
     taskMenu.showModal(); placeTaskMenu();
+    // 開くと最初のボタン（編集）にフォーカスが移り、iPhone ではタップでも枠が出るので、指・マウスで開いたときはメニュー自体に置く
+    // （キーボードで開いたとき（e.detail が 0）は、そのまま最初のボタンに置いて矢印で選べるようにする）
+    if (e && e.detail) taskMenu.focus();
   };
 });
 taskMenu.onkeydown = function(e){
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
     e.preventDefault();
-    (document.activeElement === $('#menu-add') && !$('#menu-edit').disabled ? $('#menu-edit') : $('#menu-add')).focus();
+    var first = $('#menu-edit').disabled ? $('#menu-add') : $('#menu-edit');
+    (document.activeElement === taskMenu ? first : document.activeElement === $('#menu-add') ? first : $('#menu-add')).focus();
   }
 };
 function showEditor(picking){
@@ -1771,7 +1757,7 @@ function showEditor(picking){
   document.querySelectorAll('#add-form > label').forEach(function(el){ el.hidden = picking || !!editingCare; });
   $('#care-fields').hidden = $('#care-fields').disabled = picking || !editingCare;
   $('#add-form .row').hidden = picking;
-  $('#add-box').hidden = false; gear.classList.remove('show');
+  $('#add-box').hidden = false;
   $('#add-msg').textContent = '';
 }
 $('#menu-add').onclick = function(){ taskMenu.close(); openAdd(null); };
@@ -2052,7 +2038,7 @@ function renderFood(now){
   // 大きさは実際の箱から測る（テレビと iPhone で文字の大きさをそろえる）
   var W = box.clientWidth, H = box.clientHeight;
   if (!W || !H) return;
-  var fs = Math.max(11, Math.round(parseFloat(getComputedStyle(box).fontSize) * .8)); // グラフの字も小（--fs-s）にそろえる
+  var fs = Math.max(12, Math.round(parseFloat(getComputedStyle(box).fontSize) * .8)); // グラフの字も小（--fs-s）にそろえる
   var max = Math.max.apply(null, vals.map(function(s){ return s.g; }));
   var step = [5, 10, 20, 25, 50, 100, 200, 500].filter(function(s){ return max / s <= 4; })[0] || 1000;
   var top = Math.ceil(max * 1.15 / step) * step;
@@ -2281,11 +2267,11 @@ $('#weather').addEventListener('wheel', function(e){
 }, { passive:false });
 
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
-var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants', 'shop'];
+var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants']; // 買い物はタブに出さず、ダッシュボードの買い物カードで見る（前に買い物タブを開いていたら、こどもタブを開く）
 // 本文の外（左右の余白やヘッダー）でも、表示中のタブを縦にスクロールする。
 window.addEventListener('wheel', function(e){
   if (e.defaultPrevented || e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-  if (!$('#settings').hidden || document.querySelector('dialog[open]')) return;
+  if (!$('#add-box').hidden || document.querySelector('dialog[open]')) return;
   var panel = $('#v-' + view);
   if (panel.contains(e.target) || panel.scrollHeight <= panel.clientHeight) return;
   var unit = e.deltaMode === 1 ? parseFloat(getComputedStyle(panel).fontSize) : e.deltaMode === 2 ? panel.clientHeight : 1;
@@ -2312,7 +2298,10 @@ function placeTabInd(move){
   var bar = nav.getBoundingClientRect(), rect = tab.getBoundingClientRect(), size = getComputedStyle(tab);
   var x = rect.left - bar.left - nav.clientLeft + (rect.width - parseFloat(size.width)) / 2;
   var y = rect.top - bar.top - nav.clientTop + (rect.height - parseFloat(size.height)) / 2;
-  ind.style.width = size.width;
+  // スマホの下線のタブでは、件数のバッジの下に線を引かない（線は名前の文字の幅だけ）
+  var w = parseFloat(size.width), badge = tab.querySelector('.tab-badge');
+  if (badge && window.matchMedia('(max-aspect-ratio: 5/4)').matches) w -= badge.offsetWidth + parseFloat(getComputedStyle(badge).marginLeft || 0);
+  ind.style.width = w + 'px';
   ind.style.height = size.height;
   ind.style.transform = 'translate(' + x + 'px,' + y + 'px)';
   nav.classList.add('ready');
@@ -2701,21 +2690,10 @@ function demoWeather(){
     days:[{ t:t0, code:61, max:13, min:3, pop:70 }, { t:dayStart(t0 + 36 * HOUR), code:1, max:15, min:4, pop:10 }] };
 }
 
-/* ---------- 設定 ---------- */
-var gear = $('#open-settings'), hideTimer = null;
-function revealGear(focus){
-  if (!$('#settings').hidden || !$('#add-box').hidden) return;
-  gear.classList.add('show');
-  if (focus) gear.focus();
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(function(){ gear.classList.remove('show'); if (document.activeElement === gear) gear.blur(); }, 8000);
-}
-document.addEventListener('pointermove', function(){ revealGear(false); });
-document.addEventListener('touchstart', function(){ revealGear(false); }, { passive:true });
+/* ---------- キー操作 ---------- */
 document.addEventListener('keydown', function(e){
   if (calendar.open || taskMenu.open) return;
   if (drag){ if (e.key === 'Escape') endDrag(false); e.preventDefault(); return; }
-  if (!$('#settings').hidden){ if (e.key === 'Escape') closeSettings(); return; }
   if (!$('#add-box').hidden){ if (e.key === 'Escape') closeAdd(); return; }
   // 1時間ごとの天気にフォーカスがあるときは、左右でスクロールする
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.activeElement && document.activeElement.classList.contains('wx-hours')){
@@ -2730,7 +2708,6 @@ document.addEventListener('keydown', function(e){
     var vi = VIEWS.indexOf(view) + (e.key === 'ArrowLeft' ? -1 : 1);
     setView(VIEWS[Math.max(0, Math.min(VIEWS.length - 1, vi))], true);
     if (onTab) $('#tab-' + view).focus();
-    revealGear(false);
     return;
   }
   // ダッシュボードと買い物では上下でタスクを選ぶ（決定ボタンで完了・取り消し）
@@ -2740,7 +2717,6 @@ document.addEventListener('keydown', function(e){
       e.preventDefault();
       var at = rows.indexOf(document.activeElement);
       rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
-      revealGear(false);
       return;
     }
   }
@@ -2751,40 +2727,15 @@ document.addEventListener('keydown', function(e){
       e.preventDefault();
       var pat = prow.indexOf(document.activeElement);
       prow[pat < 0 ? 0 : Math.max(0, Math.min(prow.length - 1, pat + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
-      revealGear(false);
       return;
     }
   }
-  var a = document.activeElement;
-  revealGear(a !== gear && !(a && (a.getAttribute('role') === 'tab' || a.classList.contains('task') || a.classList.contains('plant') || a.classList.contains('p-add'))));
 });
 // 大きさが変わったら、一覧が欄に入るかどうかを測り直す
 var resizeTimer = null;
 window.addEventListener('resize', function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
 // 文字の高さはフォントの読み込みで変わるので、読み込み後にも数え直す
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ render(); });
-
-function openSettings(){
-  $('#birthday').value = birthday();
-  var birthdayButton = syncDateButton($('#birthday'));
-  $('#settings-msg').textContent = '';
-  $('#settings').hidden = false;
-  gear.classList.remove('show');
-  setTimeout(function(){ birthdayButton.focus(); }, 50);
-}
-function closeSettings(){ $('#settings').hidden = true; }
-gear.addEventListener('click', openSettings);
-$('#close-btn').addEventListener('click', closeSettings);
-$('#settings-form').addEventListener('submit', function(e){
-  e.preventDefault();
-  var b = $('#birthday').value;
-  // Cloudflare 側の誕生日と同じなら、この端末には保存しない（Cloudflare 側の変更がそのまま反映されるように）
-  lsSet(BKEY, b === serverBirthday ? '' : b);
-  // デモ表示中に保存したら、デモをやめて本物を読む
-  if (isDemo){ isDemo = false; data = null; cal = null; closeSettings(); poll(); return; }
-  closeSettings(); render();
-});
-$('#demo-btn').addEventListener('click', function(){ isDemo = true; closeSettings(); poll(); });
 
 /* ---------- 常時表示まわり ---------- */
 function keepAwake(){
