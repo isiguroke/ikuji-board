@@ -27,3 +27,21 @@ test('買い物は、担当を変えずに並べ替えられる', () => {
   assert.ok(setWhoMany([{ line: 3, text: '牛乳', who: '夫' }])(l2).error);
   assert.ok(setWhoMany([{ line: 3, text: '牛乳', who: '', before: '洗濯' }])(l2).error);
 });
+
+test('タスクを別のタスクの子にする', async () => {
+  const { setWhoMany, addTask, checkAdd } = await import('../functions/api/tasks.js');
+  const lines = splitLines('- [ ] 保育園の申し込み\n  - [ ] 就労証明書\n- [ ] 🔜 書類を出す 妻 📅 2026-12-30\n- [ ] 洗濯\n\n## 買い物\n- [ ] 牛乳\n');
+  const r = setWhoMany([{ line: 2, text: '書類を出す', who: '妻', under: '保育園の申し込み' }])(lines);
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(lines.slice(0, 4), ['- [ ] 保育園の申し込み', '  - [ ] 就労証明書', '  - [ ] 書類を出す 妻 📅 2026-12-30', '- [ ] 洗濯']);
+  // 子を持つタスク・買い物との間は子にできない
+  assert.ok(setWhoMany([{ line: 0, text: '保育園の申し込み', who: '', under: '洗濯' }])(lines.slice()).error);
+  assert.ok(setWhoMany([{ line: 3, text: '洗濯', who: '', under: '牛乳' }])(lines.slice()).error);
+  // 追加でも子にできる
+  const add = checkAdd({ text: '印鑑', later: false });
+  const l2 = lines.slice();
+  const a = addTask({ ...add, under: '保育園の申し込み' })(l2, parseTasks(l2.join('\n')));
+  assert.ok(!a.error, JSON.stringify(a));
+  assert.equal(l2[3], '  - [ ] 印鑑');
+  assert.equal(parseTasks(l2.join('\n')).items.find((x) => x.text === '印鑑').parent, 0);
+});

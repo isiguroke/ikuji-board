@@ -299,6 +299,10 @@ body.dragging, body.dragging * { cursor:grabbing !important }
 @keyframes lift { from { transform:none; box-shadow:0 0 0 1px transparent, 0 0 0 rgba(0,0,0,0) } }
 /* 札の元の場所・落ちる先のすき間。開くと、下の行が押し下げられてよける */
 .task.drag-away { display:none }
+/* ドラッグして、ほかのタスクの行のまんなかに重ねたとき: その行の子になる印 */
+.task.nest-target { box-shadow:inset 0 0 0 2px var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent) }
+.task.nest-target::after { content:"の子にする"; flex:none; margin-left:auto; padding-right:.5em; font-size:var(--fs-s); font-weight:500; color:var(--accent) }
+.task.nest-target .task-due { display:none }
 .drag-hole { list-style:none; border-radius:.5em; background:var(--line); transition:height .2s cubic-bezier(.2,0,0,1), opacity .2s }
 .drag-hole.closing { opacity:0 }
 /* 空の欄の見出しは、ふだんは畳む。ドラッグしているあいだだけ開いて、落とせるようにする */
@@ -774,6 +778,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <label for="add-who">担当
       <span class="who-select">
         <select id="add-who"><option value="">ふたり</option><option>妻</option><option>夫</option></select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
+    </label>
+    <label for="add-under" id="add-under-row" hidden>親のタスク
+      <span class="who-select">
+        <select id="add-under"><option value="">なし</option></select>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </span>
     </label>
@@ -1555,6 +1565,12 @@ function viewItems(){
     for (var k in block[0]) c[k] = block[0][k];
     c.who = op.who || null; c.later = op.later; block[0] = c;
     var at = i, mark = op.before != null ? op.before : op.after;
+    if (op.under != null){
+      // 子にする: 親の子の最後へ
+      var pj = topAt(function(x){ return x.text === op.under; });
+      if (pj >= 0){ c.parent = items[pj].line; c.later = items[pj].later; delete c.sub; at = pj + blockLen(pj); }
+      mark = null;
+    }
     if (mark != null){
       var j = topAt(function(x){ return x.text === mark; });
       if (j >= 0) at = op.before != null ? j : j + blockLen(j);
@@ -1619,7 +1635,7 @@ function startDrag(x, y){
     var panel = $(sel);
     if (!panel.classList.contains('folded')) panel.style.minHeight = panel.getBoundingClientRect().height+'px';
   });
-  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), shop:shop, from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
+  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), shop:shop, canNest:!shop && rows.length === 1 && !(it.sub && it.sub.length), nest:null, from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
   markHead();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
@@ -1635,6 +1651,20 @@ function moveDrag(x, y){
   // 欄: 指の高さより上にある、いちばん下の見出し。
   // 場所: 期限のあるタスクは、その欄の期限の順の位置（指の高さによらない）。
   // 期限のないタスクは、その欄の期限のないタスクのうち、指が上半分より上にある最初のタスクの前（なければ欄の最後）
+  // 子にする: ほかの字下げなしのタスクの行の、まんなか（上下3割を除いたところ）に重ねたとき
+  var nest = null;
+  if (drag.canNest && list.offsetParent){
+    var tops = list.querySelectorAll('.task:not(.child):not(.drag-away)');
+    for (var t = 0; t < tops.length; t++){
+      var tb = tops[t].getBoundingClientRect();
+      if (y > tb.top + tb.height * .3 && y < tb.bottom - tb.height * .3 && x >= tb.left && x <= tb.right){ nest = tops[t]; break; }
+    }
+  }
+  if (nest !== drag.nest){
+    if (drag.nest) drag.nest.classList.remove('nest-target');
+    if (nest) nest.classList.add('nest-target');
+    drag.nest = nest;
+  }
   var heads = list.querySelectorAll('[data-who]'), head = heads[WHO_ORDER.indexOf(drag.who)];
   if (list.offsetParent && y >= list.getBoundingClientRect().top){
     for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top <= y) head = heads[i];
@@ -1652,7 +1682,7 @@ function moveDrag(x, y){
     var b = n.getBoundingClientRect();
     if (y < b.top + b.height / 2){ ref = n; break; }
   }
-  if (head !== drag.to || ref !== drag.ref){
+  if (!nest && (head !== drag.to || ref !== drag.ref)){
     drag.to = head; drag.ref = ref; moveHole(ref);
     markHead();
   }
@@ -1728,12 +1758,14 @@ function endDrag(ok){
   cancelAnimationFrame(drag.scrollFrame);
   var d = drag, back = !ok && (d.to !== d.from || d.ref !== d.ref0);
   if (back){ d.to = d.from; d.ref = d.ref0; moveHole(d.ref0); }
-  var op = ok ? holeOp(d) : null;
+  if (d.nest) d.nest.classList.remove('nest-target');
+  var nestTo = ok && d.nest && d.nest.isConnected ? d.nest : null;
+  var op = !ok ? null : nestTo ? { key:d.key, line:d.line, text:d.text, who:d.who, under:keyText(nestTo.getAttribute('data-key')) } : holeOp(d);
   drag = null; settling = true; dragEnded = Date.now();
   setTimeout(function(){
-    var r = (d.hole.offsetParent ? d.hole : d.hole.closest('.panel')).getBoundingClientRect();
+    var r = (nestTo || (d.hole.offsetParent ? d.hole : d.hole.closest('.panel'))).getBoundingClientRect();
     d.ghost.classList.add('settle');
-    d.ghost.style.transform = 'translate(' + Math.round(r.left - d.pad) + 'px,' + Math.round(r.top) + 'px)';
+    d.ghost.style.transform = 'translate(' + Math.round(r.left - d.pad) + 'px,' + Math.round(nestTo ? r.bottom : r.top) + 'px)';
     setTimeout(function(){
       settling = false;
       if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
@@ -1756,14 +1788,14 @@ function addOp(op){
 function sameAsFile(){
   var a = (tasks && tasks.items) || [], b = viewItems();
   if (a.length !== b.length) return false;
-  for (var i = 0; i < a.length; i++) if (a[i].line !== b[i].line || (a[i].who || '') !== (b[i].who || '') || !!a[i].later !== !!b[i].later) return false;
+  for (var i = 0; i < a.length; i++) if (a[i].line !== b[i].line || a[i].parent !== b[i].parent || (a[i].who || '') !== (b[i].who || '') || !!a[i].later !== !!b[i].later) return false;
   return true;
 }
 function flushWho(leaving){
   clearTimeout(whoTimer); whoTimer = null;
   if (!moveOps.length || isDemo || (sentOps.length && !leaving)) return;
   var ops = moveOps;
-  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who, later:o.later }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; return c; });
+  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who, later:o.later }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; if (o.under != null) c.under = o.under; return c; });
   var req = fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual', keepalive:!!leaving,
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'who', changes:changes }) });
   if (leaving) return;
@@ -1966,6 +1998,13 @@ function openAdd(it, parent){
   $('#add-who').value = it && it.who || '';
   $('#add-memo').value = it && it.memo || '';
   $('#add-submit').textContent = it ? '保存' : '追加';
+  // 足すときは、同じカードの字下げなしのタスクを親に選べる（買い物は選べない）
+  var under = $('#add-under'), stageLater = addFrom && addFrom.id === 'later-add';
+  under.length = 1; under.value = '';
+  var parents = it || !addFrom || (addFrom.id !== 'task-add' && addFrom.id !== 'later-add') ? [] :
+    (taskView || (tasks && tasks.items) || []).filter(function(x){ return x.parent == null && x.group !== '買い物' && !!x.later === stageLater; });
+  parents.forEach(function(x){ under.appendChild(new Option(x.text, x.text)); });
+  $('#add-under-row').hidden = !parents.length;
   syncDateButton($('#add-due'));
   $('#add-box h2').textContent = it ? (it.group === '買い物' ? '買うものを編集' : 'タスクを編集') :
     addFrom.id === 'later-add' ? '「これから」に追加' : addFrom.id === 'task-add' ? '「いまやる」に追加' : '買うものを追加';
@@ -1980,6 +2019,7 @@ $('#add-form').addEventListener('submit', function(e){
   var later = addFrom === $('#later-add'), group = later || addFrom === $('#task-add') ? '' : '買い物';
   var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), due = $('#add-due').value;
   var who = $('#add-who').value, memo = $('#add-memo').value.trim();
+  var under = !editing && !$('#add-under-row').hidden ? $('#add-under').value : '';
   var w = / (夫|妻)$/.exec(text);
   if (w && !who){ who = w[1]; text = text.slice(0, w.index); }
   var msg = $('#add-msg');
@@ -1998,12 +2038,19 @@ $('#add-form').addEventListener('submit', function(e){
     if (editing && !target) return done(TASK_WRITE_ERR.conflict);
     if (items.some(function(x){ return x !== target && x.text === text; })) return done(ADD_ERR.duplicate);
     var values = { text:text, who:who || null, due:due || null, memo:memo };
+    var par = under && items.find(function(x){ return x.parent == null && x.text === under; });
     if (target) Object.assign(target, values);
+    else if (par){
+      var pi = items.indexOf(par) + 1;
+      while (pi < items.length && items[pi].parent === par.line) pi++;
+      var kid = Object.assign(values, {group:group, later:par.later, line:1000 + items.length, parent:par.line});
+      items.splice(pi, 0, kid); (par.sub = par.sub || []).push(kid.line);
+    }
     else items.splice(at, 0, Object.assign(values, {group:group, later:later, line:1000 + items.length, sub:[]}));
     return done('');
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:editing ? 'edit' : 'add', original:editing, text:text, who:who, memo:memo, group:group, due:due || null, later:later }) })
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify(Object.assign({ action:editing ? 'edit' : 'add', original:editing, text:text, who:who, memo:memo, group:group, due:due || null, later:under ? false : later }, under ? { under:under } : {})) })
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){

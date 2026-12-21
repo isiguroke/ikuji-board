@@ -21,6 +21,9 @@
 //    字下げなしのタスクの行の、名前の後ろの「 夫」「 妻」を書き換える（who が "" なら外す）。期限（📅）はそのまま残す。
 //    子の行は変えない（子は親の欄に入るため）。## 買い物 のタスクは担当を変えず（who は "" だけ）、並びだけ変える。
 //    完了にしたときは、戻すのに使う undo（済みにした行の番号と、書き換えたあとの行の中身）も返す。
+//    under があれば（before / after とは一緒に使えない）、そのタスク（字下げなし、名前で探す）の子にする。
+//    行を字下げして（「これから」の印は外す）、親の子の最後へ移す。子を持つタスクは子にできない。
+//    追加でも under を渡すと、その親の子の最後に「  - [ ] 名前」を足す。
 // 4. 完了を戻す: { "action": "undone", "lines": [{ "line": 12, "raw": "- [x] 出生届を出す" }, ...] }
 //    「完了にする」が返した undo をそのまま送る。行の中身が同じ「- [x]」の行を「- [ ]」に戻す。
 //    行がずれていたら、同じ中身の行のうち元の行にいちばん近いものを使う。見つからなければ conflict。
@@ -73,7 +76,8 @@ export async function onRequestPost({ request, env }) {
     const list = Array.isArray(body.changes) ? body.changes : [body];
     const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0 ||
       (c.later !== undefined && typeof c.later !== 'boolean') ||
-      (c.before != null && typeof c.before !== 'string') || (c.after != null && typeof c.after !== 'string') || (c.before != null && c.after != null);
+      (c.before != null && typeof c.before !== 'string') || (c.after != null && typeof c.after !== 'string') || (c.before != null && c.after != null) ||
+      (c.under != null && (typeof c.under !== 'string' || c.before != null || c.after != null));
     if (!list.length || list.length > 30 || list.some(bad)) return json({ error: { code: 'bad_request' } }, 400);
     change = setWhoMany(list);
   } else if (body && body.action === 'edit') {
@@ -84,9 +88,10 @@ export async function onRequestPost({ request, env }) {
     if (edit.error) return json(edit, 400);
     change = editTask(old, edit);
   } else if (body && body.action === 'add') {
-    const add = checkAdd(body);
+    if (body.under != null && (typeof body.under !== 'string' || body.group)) return json({ error: { code: 'bad_request' } }, 400);
+    const add = checkAdd(body.under ? { ...body, later: false } : body);
     if (add.error) return json(add, 400);
-    change = addTask(add);
+    change = addTask(body.under ? { ...add, under: body.under } : add);
   } else {
     return json({ error: { code: 'bad_request' } }, 400);
   }
@@ -266,10 +271,16 @@ export function setWho(line, text, who, later) {
 // いくつかの担当・並びの変更を、1回のコミットにまとめる。どれか1つでも当てられなければ、どれも書き換えない
 export function setWhoMany(list) {
   return (lines) => {
-    const changed = [];
+    const changed = [], nested = [];
     let message = '', moved = false, stageChanged = false;
     const original = lines.slice();
     for (const c of list) {
+      if (c.under != null) {
+        const n = nestTask(lines, c);
+        if (n.error) return n;
+        nested.push(c.text.slice(0, 30) + '→' + c.under.slice(0, 30));
+        continue;
+      }
       // 前の変更で行がずれるので、1つごとに読み直す（見つけるのは名前で）
       const r = setWho(c.line, c.text, c.who, c.later)(lines, parseTasks(lines.join('\n')));
       if (r.error) return r;
@@ -282,6 +293,7 @@ export function setWhoMany(list) {
       }
     }
     if (lines.join('\n') === original.join('\n')) return { unchanged: true };
+    if (nested.length) return { message: 'タスク: 子にする（ボードから）: ' + nested.join('、') + (changed.length || moved ? ' ほか並べ替え' : '') };
     const whoList = changed.map((c) => c.text.slice(0, 30) + '→' + (c.who || 'なし')).join('、');
     if (stageChanged && changed.length > 1) message = 'タスク: 分類と並びを変更（ボードから）';
     else if (stageChanged) return { message };
@@ -289,6 +301,26 @@ export function setWhoMany(list) {
     else if (changed.length > 1) message = 'タスク: 担当を変える（ボードから）: ' + whoList;
     return { message };
   };
+}
+// タスクを、目印のタスク（under）の子にする: 行を字下げして、親の子の最後へ移す
+function nestTask(lines, c) {
+  const now = parseTasks(lines.join('\n'));
+  const item = findItem(now, c.line, c.text, '');
+  const parents = now.items.filter((it) => it.parent == null && it.text === c.under);
+  if (!item || item.parent != null || parents.length !== 1) return { error: { code: 'conflict' } };
+  const parent = parents[0];
+  if (parent === item || item.sub.length || (parent.group === '買い物') !== (item.group === '買い物')) return { error: { code: 'bad_request' } };
+  const m = OPEN_LINE.exec(lines[item.line] || '');
+  if (!m) return { error: { code: 'conflict' } };
+  const body = item.later ? m[2].slice(LATER_PREFIX.length) : m[2];
+  const indent = /^\s*/.exec(lines[parent.line])[0] + '  ';
+  lines.splice(item.line, 1);
+  let at = Math.max(parent.line, ...parent.sub) + 1;
+  if (at > item.line) at--;
+  lines.splice(at, 0, indent + '- [ ] ' + body);
+  const back = parseTasks(lines.join('\n')).items.find((x) => x.line === at);
+  if (!back || back.text !== item.text || back.parent == null) return { error: { code: 'conflict' } };
+  return { moved: true };
 }
 // 行を子ごと、目印のタスクの前（before）か、目印の子の後ろ（after）へ移す。買い物とやることの間では移さない
 function moveTask(lines, c) {
@@ -379,6 +411,15 @@ export function editTask(old, edit) {
 export function addTask(add) {
   return (lines, before) => {
     if (before.items.some((it) => it.text === add.name)) return { error: { code: 'duplicate' } };
+    if (add.under) {
+      // 子として足す: 親（字下げなし・まだ・買い物でない）の子の最後
+      const parents = before.items.filter((it) => it.parent == null && it.text === add.under && it.group !== '買い物');
+      if (parents.length !== 1) return { error: { code: 'conflict' } };
+      const parent = parents[0];
+      const at = Math.max(parent.line, ...parent.sub) + 1;
+      lines.splice(at, 0, /^\s*/.exec(lines[parent.line])[0] + '  ' + add.line);
+      return { message: 'タスク: ' + add.text + ' を ' + parent.text + ' の子に追加（ボードから）' };
+    }
     let head = -1, end = lines.length, inCode = false, shop = -1;
     for (let i = 0; i < lines.length; i++) {
       if (/^\s*(```|~~~)/.test(lines[i])) { inCode = !inCode; continue; }
