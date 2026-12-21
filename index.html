@@ -514,10 +514,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   :root { --inset:calc(var(--fs) * 1.25) } /* 幅の狭い画面では、カードの左右の内側を狭くして名前を見せる */
   .panel { padding:1.25em var(--inset) }
 
-  .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
-  .p-due { max-height:55vh }
-  #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
-  #v-cats .p-due { max-height:34vh }
+  /* ねこ・植物も、ダッシュボードと同じく画面ごと縦にスクロールし、欄の高さで行を途中で切らずに全部出す */
+  .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start;
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
+  .plants::-webkit-scrollbar { display:none }
+  .plants .panel, .plants .p-list { overflow:visible }
+  #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:none }
   .food-chart { height:max(128px, 20vh) }
   #shop-list { columns:auto } /* 縦長の画面では1段で、あふれたらスクロール */
 }
