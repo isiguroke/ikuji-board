@@ -27,7 +27,7 @@
   --font:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
   --pad:clamp(16px, 4vmin, 72px);
   --gap:calc(var(--pad) * .75); /* カードどうしの間 */
-  --radius:clamp(12px, 1.6vmin, 16px);
+  --radius:10px;
   /* 字の大きさは全タブ共通の3段: 本文 --fs（タブのメニュー・見出し・行）、小 --fs-s（件数・期限・時刻・グループ名）、大きい数字（時計・気温・経過時間） */
   --fs:clamp(14px, min(1.2vw, 2.15vh), 26px);
   --fs-s:calc(var(--fs) * .8);
@@ -87,10 +87,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .chip { display:inline-flex; align-items:center; height:1.75em; padding:0 .625em; font-size:var(--fs-s); font-weight:500; color:var(--warn-ink); background:rgba(249,163,0,.1); border:1px solid rgba(249,163,0,.3); border-radius:6px }
 
 /* Tabs（pill）: 面の上に並べ、選んだタブの下を選択背景（.tabs-ind）がすべる */
-.tabs { position:relative; isolation:isolate; align-self:center; display:flex; padding:.25em; font-size:var(--fs); background:var(--face); border:1px solid var(--line); border-radius:999px }
-.tabs-ind { position:absolute; z-index:0; left:0; top:0; width:0; height:0; border-radius:999px; background:var(--ink); pointer-events:none; transition:transform 380ms var(--ease), width 380ms var(--ease) }
+.tabs { position:relative; isolation:isolate; align-self:center; display:flex; padding:.25em; font-size:var(--fs); background:var(--face); border:1px solid var(--line); border-radius:var(--radius) }
+.tabs-ind { position:absolute; z-index:0; left:0; top:0; width:0; height:0; border-radius:max(4px, calc(var(--radius) - .25em)); background:var(--ink); pointer-events:none; transition:transform 380ms var(--ease), width 380ms var(--ease) }
 .tabs-ind.still { transition:none }
-.tabs button { position:relative; z-index:1; font:inherit; font-weight:500; line-height:1.5; color:var(--muted); background:transparent; border:0; border-radius:999px; padding:.375em 1em; cursor:pointer; white-space:nowrap; transition:color 200ms var(--ease) }
+.tabs button { position:relative; z-index:1; font:inherit; font-weight:500; line-height:1.5; color:var(--muted); background:transparent; border:0; border-radius:max(4px, calc(var(--radius) - .25em)); padding:.375em 1em; cursor:pointer; white-space:nowrap; transition:color 200ms var(--ease) }
 .tabs button svg { display:block; width:1.25em; height:1.25em; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
 #tab-dash, #tab-shop { padding-top:.5em; padding-bottom:.5em } /* アイコン（1.25em）の高さを、字の行（1.5em）とそろえる */
 .tabs button[aria-selected="true"] { color:var(--bg) }
