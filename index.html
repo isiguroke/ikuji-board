@@ -2727,7 +2727,7 @@ function renderKidLists(now, v){
   function bathAt(t){ return (t >= dayStart(now) ? '' : t >= dayStart(now) - 24 * HOUR ? 'きのう ' : mmdd(t) + ' ') + hm(t); }
   bath.classList.toggle('done', done);
   $('#bath-v').textContent = !data ? '—' : done ? '済み '+bathAt(v.bath.t) : 'そろそろ';
-  $('#bath-s').textContent = !data ? '' : done ? 'ぴよログに記録済み（24時間たったら知らせます）' :
+  $('#bath-s').textContent = !data ? '' : done ? 'ぴよログに記録済み' :
     v.bath ? '前回 '+bathAt(v.bath.t)+' から24時間たちました' : 'この24時間に記録がありません';
   (data && !done ? due : later).push({ el:bath, at:Infinity });
   function place(box, rows, empty){
