@@ -21,8 +21,10 @@
 //    字下げなしのタスクの行の、名前の後ろの「 夫」「 妻」を書き換える（who が "" なら外す）。期限（📅）はそのまま残す。
 //    子の行は変えない（子は親の欄に入るため）。## 買い物 のタスクは担当を変えず（who は "" だけ）、並びだけ変える。
 //    完了にしたときは、戻すのに使う undo（済みにした行の番号と、書き換えたあとの行の中身）も返す。
-//    under があれば（before / after とは一緒に使えない）、そのタスク（字下げなし、名前で探す）の子にする。
-//    行を字下げして（「これから」の印は外す）、親の子の最後へ移す。子を持つタスクは子にできない。
+//    under があれば（after とは一緒に使えない）、そのタスク（字下げなし、名前で探す）の子にする。
+//    行を字下げして（「これから」の印は外す）、親の子の before（子の名前）の前か、子の最後へ移す。子を持つタスクは子にできない。
+//    from があれば、動かすのはその親（名前）の子。under があれば別の親の子へ（同じ親なら子の中の並べ替え）、
+//    なければ字下げを外してふつうのタスクにし（担当は who、分類は later）、before / after の場所か、元の親のすぐ後ろへ置く。
 //    追加でも under を渡すと、その親の子の最後に「  - [ ] 名前」を足す。
 // 4. 完了を戻す: { "action": "undone", "lines": [{ "line": 12, "raw": "- [x] 出生届を出す" }, ...] }
 //    「完了にする」が返した undo をそのまま送る。行の中身が同じ「- [x]」の行を「- [ ]」に戻す。
@@ -77,7 +79,7 @@ export async function onRequestPost({ request, env }) {
     const bad = (c) => !c || !Number.isInteger(c.line) || c.line < 0 || typeof c.text !== 'string' || ['', '夫', '妻'].indexOf(c.who) < 0 ||
       (c.later !== undefined && typeof c.later !== 'boolean') ||
       (c.before != null && typeof c.before !== 'string') || (c.after != null && typeof c.after !== 'string') || (c.before != null && c.after != null) ||
-      (c.under != null && (typeof c.under !== 'string' || c.before != null || c.after != null));
+      (c.under != null && (typeof c.under !== 'string' || c.after != null)) || (c.from != null && typeof c.from !== 'string');
     if (!list.length || list.length > 30 || list.some(bad)) return json({ error: { code: 'bad_request' } }, 400);
     change = setWhoMany(list);
   } else if (body && body.action === 'edit') {
@@ -276,6 +278,12 @@ export function setWhoMany(list) {
     let message = '', moved = false, stageChanged = false;
     const original = lines.slice();
     for (const c of list) {
+      if (c.from != null) {
+        const k = moveChild(lines, c);
+        if (k.error) return k;
+        nested.push(c.text.slice(0, 30) + '→' + (c.under ? c.under.slice(0, 30) : '親から外す'));
+        continue;
+      }
       if (c.under != null) {
         const n = nestTask(lines, c);
         if (n.error) return n;
@@ -340,14 +348,52 @@ function nestTask(lines, c) {
   const m = OPEN_LINE.exec(lines[item.line] || '');
   if (!m) return { error: { code: 'conflict' } };
   const body = item.later ? m[2].slice(LATER_PREFIX.length) : m[2];
-  const indent = /^\s*/.exec(lines[parent.line])[0] + '  ';
   lines.splice(item.line, 1);
+  return putChild(lines, item.text, '- [ ] ' + body, c.under, c.before);
+}
+// 字下げした「- [ ] 本文」の行を、親（名前）の子の before（子の名前）の前か、子の最後に入れる
+function putChild(lines, text, task, under, before) {
+  const now = parseTasks(lines.join('\n'));
+  const parents = now.items.filter((it) => it.parent == null && it.text === under);
+  if (parents.length !== 1) return { error: { code: 'conflict' } };
+  const parent = parents[0];
   let at = Math.max(parent.line, ...parent.sub) + 1;
-  if (at > item.line) at--;
-  lines.splice(at, 0, indent + '- [ ] ' + body);
+  if (before != null) {
+    const kid = now.items.find((x) => x.parent === parent.line && x.text === before);
+    if (kid) at = kid.line;
+  }
+  lines.splice(at, 0, /^\s*/.exec(lines[parent.line])[0] + '  ' + task);
   const back = parseTasks(lines.join('\n')).items.find((x) => x.line === at);
-  if (!back || back.text !== item.text || back.parent == null) return { error: { code: 'conflict' } };
+  if (!back || back.text !== text || back.parent == null) return { error: { code: 'conflict' } };
   return { moved: true };
+}
+// 子を動かす（c.from が元の親の名前）: 別の親の子へ、同じ親の子の中で並べ替え、か、字下げを外してふつうのタスクに
+function moveChild(lines, c) {
+  const now = parseTasks(lines.join('\n'));
+  const item = findItem(now, c.line, c.text, c.from);
+  const conflict = { error: { code: 'conflict' } };
+  if (!item || item.parent == null) return conflict;
+  const old = now.items.find((x) => x.line === item.parent);
+  const m = /^\s*([-*+]\s+\[ \]\s+)(.*)$/.exec(lines[item.line] || '');
+  if (!m || !old) return conflict;
+  if (c.under) {
+    const to = now.items.find((x) => x.parent == null && x.text === c.under);
+    if (!to || to.group === '買い物' || old.group === '買い物') return { error: { code: 'bad_request' } };
+    lines.splice(item.line, 1);
+    return putChild(lines, item.text, m[1] + m[2], c.under, c.before);
+  }
+  if (old.group === '買い物') return { error: { code: 'bad_request' } };
+  lines.splice(item.line, 1);
+  const later = c.later === undefined ? !!old.later : c.later;
+  const after = parseTasks(lines.join('\n'));
+  const tops = (name) => after.items.filter((x) => x.parent == null && x.text === name);
+  const last = (it) => Math.max(it.line, ...it.sub) + 1;
+  let at;
+  if (c.before != null) { const a = tops(c.before); if (a.length !== 1) return conflict; at = a[0].line; }
+  else { const a = tops(c.after != null ? c.after : c.from); if (a.length !== 1) return conflict; at = last(a[0]); }
+  lines.splice(at, 0, m[1] + (later ? LATER_PREFIX : '') + m[2]);
+  const r = setWho(at, item.text, c.who, later)(lines, parseTasks(lines.join('\n')));
+  return r.error ? r : { moved: true };
 }
 // 行を子ごと、目印のタスクの前（before）か、目印の子の後ろ（after）へ移す。買い物とやることの間では移さない
 function moveTask(lines, c) {

@@ -66,3 +66,23 @@ test('編集で親を付け替える・外す', async () => {
   assert.ok(!r.error, JSON.stringify(r));
   assert.deepEqual(l.slice(0, 4), ['- [ ] 🔜 申し込み', '- [ ] 洗濯', '- [ ] 掃除', '  - [ ] 証明書 夫']);
 });
+
+test('子をドラッグで動かす（別の親へ・子の中で並べ替え・親から外す）', () => {
+  const src = '- [ ] 申し込み\n  - [ ] 証明書 夫\n  - [ ] 印鑑\n- [ ] 洗濯\n- [ ] 掃除\n';
+  let l = splitLines(src);
+  let r = setWhoMany([{ line: 2, text: '印鑑', who: '', from: '申し込み', under: '申し込み', before: '証明書' }])(l);
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(0, 3), ['- [ ] 申し込み', '  - [ ] 印鑑', '  - [ ] 証明書 夫']);
+  l = splitLines(src);
+  r = setWhoMany([{ line: 1, text: '証明書', who: '夫', from: '申し込み', under: '掃除' }])(l);
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(0, 5), ['- [ ] 申し込み', '  - [ ] 印鑑', '- [ ] 洗濯', '- [ ] 掃除', '  - [ ] 証明書 夫']);
+  l = splitLines(src);
+  r = setWhoMany([{ line: 1, text: '証明書', who: '妻', later: true, from: '申し込み', before: '掃除' }])(l);
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(0, 5), ['- [ ] 申し込み', '  - [ ] 印鑑', '- [ ] 洗濯', '- [ ] 🔜 証明書 妻', '- [ ] 掃除']);
+  l = splitLines(src);
+  r = setWhoMany([{ line: 2, text: '印鑑', who: '', later: false, from: '申し込み' }])(l);
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(0, 4), ['- [ ] 申し込み', '  - [ ] 証明書 夫', '- [ ] 印鑑', '- [ ] 洗濯']);
+});

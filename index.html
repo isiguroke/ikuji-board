@@ -1550,25 +1550,39 @@ var moveOps = [], sentOps = [], whoTimer = null, WHO_WAIT = 10000, MOVE_MS = 200
 function whoOf(it){ return it.who || ''; }
 function keyText(key){ return key.slice(key.indexOf('\t') + 1); }
 function taskByKey(key){ return (taskView || (tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0]; }
-function canDrag(it){ return !!it && it.parent == null && !pend[taskKey(it)] && !$('#task-add').hidden; }
+function canDrag(it){ return !!it && (it.parent == null || it.group !== '買い物') && !pend[taskKey(it)] && !$('#task-add').hidden; }
 // ファイルのタスクに、送っている途中の変更と、まだ送っていない変更を順に当てた並び（担当を変えたものは写しにする）
 function viewItems(){
   var items = ((tasks && tasks.items) || []).slice();
   function topAt(match){ for (var i = 0; i < items.length; i++) if (items[i].parent == null && match(items[i])) return i; return -1; }
   function blockLen(i){ var n = 1; while (i + n < items.length && items[i + n].parent === items[i].line) n++; return n; }
+  function textOf(line){ for (var q = 0; q < items.length; q++) if (items[q].line === line) return items[q].text; return ''; }
   sentOps.concat(moveOps).forEach(function(op){
-    var i = topAt(function(x){ return taskKey(x) === op.key; });
-    if (i < 0) i = topAt(function(x){ return x.text === op.text; });
+    var i = -1;
+    if (op.from != null){
+      // 子を動かす: 子は名前と親の名前で探す
+      for (var q = 0; q < items.length; q++) if (items[q].parent != null && (taskKey(items[q]) === op.key || (items[q].text === op.text && textOf(items[q].parent) === op.from))){ i = q; break; }
+    } else {
+      i = topAt(function(x){ return taskKey(x) === op.key; });
+      if (i < 0) i = topAt(function(x){ return x.text === op.text; });
+    }
     if (i < 0) return;
-    var block = items.splice(i, blockLen(i)), c = {};
+    var block = items.splice(i, op.from != null ? 1 : blockLen(i)), c = {};
     for (var k in block[0]) c[k] = block[0][k];
     c.who = op.who || null; c.later = op.later; block[0] = c;
     var at = i, mark = op.before != null ? op.before : op.after;
     if (op.under != null){
-      // 子にする: 親の子の最後へ
+      // 子にする: 親の子の before（子の名前）の前か、子の最後へ
       var pj = topAt(function(x){ return x.text === op.under; });
-      if (pj >= 0){ c.parent = items[pj].line; c.later = items[pj].later; delete c.sub; at = pj + blockLen(pj); }
+      if (pj >= 0){
+        c.parent = items[pj].line; c.later = items[pj].later; delete c.sub; at = pj + blockLen(pj);
+        for (var kj = pj + 1; kj < pj + blockLen(pj); kj++) if (op.before != null && items[kj].text === op.before){ at = kj; break; }
+      }
       mark = null;
+    } else if (op.from != null){
+      // 子から外す: 置き場所の目印がなければ、元の親の子の後ろへ
+      delete c.parent; c.sub = [];
+      if (mark == null){ var oj = topAt(function(x){ return x.text === op.from; }); if (oj >= 0) at = oj + blockLen(oj); }
     }
     if (mark != null){
       var j = topAt(function(x){ return x.text === mark; });
@@ -1611,8 +1625,11 @@ function startDrag(x, y){
   clearSelection();
   if (!canDrag(it) || !li.isConnected) return;
   // 動かす行: 親と、そのすぐ下に続く子
+  // 子は1行だけ動かす。元の場所の目印は、すぐ下の行
   var rows = [li], n = li.nextElementSibling;
-  while (n && n.classList.contains('child')){ rows.push(n); n = n.nextElementSibling; }
+  while (n && it.parent == null && n.classList.contains('child')){ rows.push(n); n = n.nextElementSibling; }
+  var par = it.parent != null ? (taskView || []).filter(function(x){ return x.line === it.parent; })[0] : null;
+  if (it.parent != null && !par) return;
   var r = li.getBoundingClientRect(), h = rows[rows.length - 1].getBoundingClientRect().bottom - r.top;
   var pad = parseFloat(getComputedStyle(li).fontSize) * .75;
   // 浮いた札: 元の行を写したもの。外の箱は指に付いて動き、中の札は持ち上がる（少し大きく、影が付く）
@@ -1629,13 +1646,13 @@ function startDrag(x, y){
   // 子にできる: 子を持たない（済みの子もない）字下げなしのタスク。買い物は子にしない
   rows.forEach(function(row){ row.classList.add('drag-away'); });
   var shop = it.group === '買い物';
-  var section = shop ? li.parentNode : li.parentNode.querySelectorAll('[data-who]')[WHO_ORDER.indexOf(whoOf(it))];
+  var section = shop ? li.parentNode : li.parentNode.querySelectorAll('[data-who]')[WHO_ORDER.indexOf(whoOf(par || it))];
   // すき間がカードを移っても、指の下で移動先がずれないよう高さを保つ。
   ['.p-tasks','.p-tasks-later'].forEach(function(sel){
     var panel = $(sel);
     if (!panel.classList.contains('folded')) panel.style.minHeight = panel.getBoundingClientRect().height+'px';
   });
-  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), shop:shop, canNest:!shop && rows.length === 1 && !(it.sub && it.sub.length), nest:null, from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
+  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(par || it), own:whoOf(it), from0:par ? par.text : null, shop:shop, canNest:!shop && rows.length === 1 && !(it.sub && it.sub.length), nest:null, kid:null, from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
   markHead();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
@@ -1662,13 +1679,15 @@ function moveDrag(x, y){
   var ref = null, nest = null;
   for (var n = head.nextElementSibling; n; n = n.nextElementSibling){
     if (n.hasAttribute('data-who')){ ref = n; break; }
-    if (!n.classList.contains('task') || n.classList.contains('child') || n.classList.contains('drag-away')) continue;
+    if (!n.classList.contains('task') || n.classList.contains('drag-away')) continue;
     if (indent){
+      // 字下げしているときは、子の行のあいだにも置ける（親は、指より上のいちばん下の字下げなしのタスク）
       var nb = n.getBoundingClientRect();
       if (y < nb.top + nb.height / 2){ ref = n; break; }
-      nest = n; // 指より上の、いちばん下のタスク（その子の後ろにすき間が開く）
+      if (!n.classList.contains('child')) nest = n;
       continue;
     }
+    if (n.classList.contains('child')) continue;
     var due = n.getAttribute('data-due') || '';
     if (drag.due){
       if (!due || due > drag.due || (due === drag.due && parseInt(n.getAttribute('data-key'), 10) > drag.line)){ ref = n; break; }
@@ -1747,6 +1766,14 @@ function moveHole(ref){
   setTimeout(function(){ if (old.parentNode) old.parentNode.removeChild(old); }, MOVE_MS + 50);
   drag.hole = hole;
 }
+// 子にする: 親と、すき間のすぐ下が同じ親の子ならその子の名前（その前へ入れる）
+function nestOp(d, parentRow){
+  var op = { key:d.key, line:d.line, text:d.text, who:d.own, under:keyText(parentRow.getAttribute('data-key')) };
+  var n = d.hole.nextElementSibling;
+  while (n && (n.classList.contains('drag-away') || n.classList.contains('drag-hole'))) n = n.nextElementSibling;
+  if (n && n.classList.contains('child')) op.before = keyText(n.getAttribute('data-key'));
+  return op;
+}
 // すき間の場所を、すぐ下のタスクの前（before）か、すぐ上のタスクの後ろ（after）として書く。欄が空なら場所は変えない
 function holeOp(d){
   var op = d.shop ? { key:d.key, line:d.line, text:d.text, who:'' } :
@@ -1765,9 +1792,14 @@ function holeOp(d){
 function endDrag(ok){
   cancelAnimationFrame(drag.scrollFrame);
   var d = drag, back = !ok && (d.to !== d.from || d.ref !== d.ref0);
-  if (back){ d.to = d.from; d.ref = d.ref0; moveHole(d.ref0); }
+  if (back){ d.to = d.from; d.ref = d.ref0; d.nest = d.from0 != null ? d.nest || true : null; moveHole(d.ref0); } // 子は字下げした元の場所へ
   var nestTo = ok && d.nest && d.nest.isConnected ? d.nest : null;
-  var op = !ok ? null : nestTo ? { key:d.key, line:d.line, text:d.text, who:d.who, under:keyText(nestTo.getAttribute('data-key')) } : holeOp(d);
+  var op = !ok ? null : nestTo ? nestOp(d, nestTo) : holeOp(d);
+  if (op && d.from0 != null){
+    op.from = d.from0;
+    // 同じ親の、同じ場所に戻したときは何もしない
+    if (op.under === d.from0 && d.ref === d.ref0) op = null;
+  }
   drag = null; settling = true; dragEnded = Date.now();
   setTimeout(function(){
     var r = (d.hole.offsetParent ? d.hole : d.hole.closest('.panel')).getBoundingClientRect();
@@ -1802,7 +1834,7 @@ function flushWho(leaving){
   clearTimeout(whoTimer); whoTimer = null;
   if (!moveOps.length || isDemo || (sentOps.length && !leaving)) return;
   var ops = moveOps;
-  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who, later:o.later }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; if (o.under != null) c.under = o.under; return c; });
+  var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who, later:o.later }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; if (o.under != null) c.under = o.under; if (o.from != null) c.from = o.from; return c; });
   var req = fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual', keepalive:!!leaving,
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'who', changes:changes }) });
   if (leaving) return;
