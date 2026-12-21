@@ -84,9 +84,10 @@ export async function onRequestPost({ request, env }) {
     const old = body.original;
     if (!old || !Number.isInteger(old.line) || typeof old.text !== 'string' || typeof old.under !== 'string' ||
         typeof body.memo !== 'string' || !['', '夫', '妻'].includes(body.who)) return json({ error: { code: 'bad_request' } }, 400);
+    if (body.under != null && typeof body.under !== 'string') return json({ error: { code: 'bad_request' } }, 400);
     const edit = checkAdd(body);
     if (edit.error) return json(edit, 400);
-    change = editTask(old, edit);
+    change = editTask(old, edit, body.under);
   } else if (body && body.action === 'add') {
     if (body.under != null && (typeof body.under !== 'string' || body.group)) return json({ error: { code: 'bad_request' } }, 400);
     const add = checkAdd(body.under ? { ...body, later: false } : body);
@@ -302,6 +303,32 @@ export function setWhoMany(list) {
     return { message };
   };
 }
+// n 行目のタスクの親を付け替える。under が '' なら親から外し、元の親（とその子）のすぐ後ろへ字下げなしで置く。
+// 親から外すときは、元の親の「これから」の印を引き継ぐ（同じカードに残す）
+function moveUnder(lines, n, under) {
+  const now = parseTasks(lines.join('\n'));
+  const item = now.items.find((x) => x.line === n);
+  const conflict = { error: { code: 'conflict' } };
+  if (!item) return conflict;
+  const from = item.parent != null ? now.items.find((x) => x.line === item.parent) : null;
+  if (!under) {
+    if (!from) return { moved: false };
+    const m = /^\s*([-*+]\s+\[ \]\s+)(.*)$/.exec(lines[n] || '');
+    if (!m) return conflict;
+    lines.splice(n, 1);
+    let at = Math.max(from.line, ...from.sub) + 1;
+    if (at > n) at--;
+    lines.splice(at, 0, m[1] + (from.later ? LATER_PREFIX : '') + m[2]);
+    const back = parseTasks(lines.join('\n')).items.find((x) => x.line === at);
+    return back && back.text === item.text && back.parent == null ? { moved: true } : conflict;
+  }
+  if (item.parent == null) return nestTask(lines, { line: n, text: item.text, under });
+  // 子を別の親へ: いったん親から外してから、新しい親の子にする
+  const r = moveUnder(lines, n, '');
+  if (r.error) return r;
+  const moved = parseTasks(lines.join('\n')).items.find((x) => x.parent == null && x.text === item.text);
+  return moved ? nestTask(lines, { line: moved.line, text: item.text, under }) : conflict;
+}
 // タスクを、目印のタスク（under）の子にする: 行を字下げして、親の子の最後へ移す
 function nestTask(lines, c) {
   const now = parseTasks(lines.join('\n'));
@@ -378,7 +405,8 @@ export function checkAdd(body) {
 }
 
 // 編集開始後に別の端末が変更した行は上書きしない。子の字下げと分類は元の行に従う。
-export function editTask(old, edit) {
+// under（親の名前。'' なら親なし）を渡し、それが元の親と違えば、親も付け替える
+export function editTask(old, edit, under) {
   return (lines, before) => {
     const it = findItem(before, old.line, old.text, old.under);
     const conflict = { error: { code: 'conflict' } };
@@ -396,14 +424,19 @@ export function editTask(old, edit) {
         (edit.due ? ' 📅 ' + edit.due : '');
     }
     const next = prefix + (it.later ? LATER_PREFIX : '') + body + suffix;
-    if (line === next) return { unchanged: true };
+    const reparent = under != null && under !== old.under;
+    if (line === next && !reparent) return { unchanged: true };
     const copy = lines.slice();
     copy[it.line] = next;
     const back = parseTasks(copy.join('\n')).items.find(x => x.line === it.line);
     if (!back || back.text !== edit.name || back.who !== edit.who || back.due !== edit.due ||
         (back.memo || '') !== edit.memo || back.parent !== it.parent || back.later !== it.later) return conflict;
     lines[it.line] = next;
-    return { message: 'タスク: ' + edit.name + ' を編集（ボードから）' };
+    if (reparent) {
+      const r = moveUnder(lines, it.line, under);
+      if (r.error) return r;
+    }
+    return { message: 'タスク: ' + edit.name + ' を編集（ボードから）' + (reparent ? (under ? ': ' + under + ' の子に' : ': 親から外す') : '') };
   };
 }
 

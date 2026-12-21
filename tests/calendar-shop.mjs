@@ -45,3 +45,24 @@ test('タスクを別のタスクの子にする', async () => {
   assert.equal(l2[3], '  - [ ] 印鑑');
   assert.equal(parseTasks(l2.join('\n')).items.find((x) => x.text === '印鑑').parent, 0);
 });
+
+test('編集で親を付け替える・外す', async () => {
+  const { editTask, checkAdd } = await import('../functions/api/tasks.js');
+  const src = '- [ ] 🔜 申し込み\n  - [ ] 証明書 夫\n- [ ] 洗濯\n- [ ] 掃除\n';
+  const run = (lines, old, under) => editTask(old, checkAdd({ text: old.text, who: old.who, memo: '' }), under)(lines, parseTasks(lines.join('\n')));
+  // 子を親から外す: 元の親の後ろへ、「これから」の印を引き継いで
+  let l = splitLines(src);
+  let r = run(l, { line: 1, text: '証明書', group: '', under: '申し込み', who: '夫', due: null, memo: '', later: false }, '');
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(0, 3), ['- [ ] 🔜 申し込み', '- [ ] 🔜 証明書 夫', '- [ ] 洗濯']);
+  // ふつうのタスクを子にする
+  l = splitLines(src);
+  r = run(l, { line: 3, text: '掃除', group: '', under: '', who: '', due: null, memo: '', later: false }, '洗濯');
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(2, 4), ['- [ ] 洗濯', '  - [ ] 掃除']);
+  // 子を別の親へ
+  l = splitLines(src);
+  r = run(l, { line: 1, text: '証明書', group: '', under: '申し込み', who: '夫', due: null, memo: '', later: false }, '掃除');
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(l.slice(0, 4), ['- [ ] 🔜 申し込み', '- [ ] 洗濯', '- [ ] 掃除', '  - [ ] 証明書 夫']);
+});
