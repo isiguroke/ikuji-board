@@ -268,14 +268,14 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task-who { flex:none; margin-left:-.25em }
 .task-who .who-sq { display:block; transform:translateY(-.06em) } /* 字の並びの中に置くと下がるので、行の真ん中にそろえる（行は align-items:center）。人の形は下が重いので、さらに少し上げて字の真ん中に合わせる */
 /* ピクトグラムは正方形の中に、線だけで描く（板や枠は付けない。線は字の色） */
-.who-sq { display:inline-block; width:1.375em; height:1.375em; color:var(--ink-2); vertical-align:middle }
-.who-sq svg { display:block; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+.who-sq { display:inline-block; width:1.125em; height:1.125em; color:var(--ink-2); vertical-align:middle }
+.who-sq svg { display:block; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round } /* 犬・猫の絵は枠いっぱいに描かれているので、枠を小さめにし、線は太めにして見た目の太さを前とそろえる */
 /* 担当ごとの欄の見出し: 人のピクトグラムだけ（ふたり → パパ → ママ）。読み上げでは「パパの担当」などと言う */
 .who-head { display:flex; align-items:center; gap:.5em; color:var(--ink-2); margin-top:1.5em; padding-bottom:.5em }
 .who-head:first-child { margin-top:.5em } /* アイコンは字より大きく、上に行のような余白もないので、カードの題との間を少し足して、ほかのカードの題と中身の間と同じに見せる */
 /* アイコンだけだと見出しに見えないので、右へ細い線を伸ばして区切りにする（「やること」などの線より薄い） */
 .who-head::after { content:""; flex:1; height:1px; background:var(--line-2) }
-.who-head .who-sq { flex:none; width:1.5em; height:1.5em; color:var(--ink-2) } /* タスクの名前より目立たないよう、灰色の細い線で控えめに。線の左端は viewBox でチェックの丸の左端にそろえる（HEAD_BOX） */
+.who-head .who-sq { flex:none; width:1.25em; height:1.25em; color:var(--ink-2) } /* タスクの名前より目立たないよう、灰色の細い線で控えめに。線の左端は viewBox でチェックの丸の左端にそろえる（HEAD_BOX） */
 .task-due { margin-left:auto }
 /* 子タスク: 親の下に、少し小さく字下げして出す（丸やチェックも字に合わせて小さくなる） */
 .task.child { margin-left:2em; padding:.35em 0 }
@@ -300,9 +300,10 @@ body.dragging, body.dragging * { cursor:grabbing !important }
 .drag-hole.closing { opacity:0 }
 /* 空の欄の見出しは、ふだんは畳む。ドラッグしているあいだだけ開いて、落とせるようにする */
 .who-head { max-height:3em; transition:max-height .2s cubic-bezier(.2,0,0,1), margin-top .2s cubic-bezier(.2,0,0,1), padding-bottom .2s cubic-bezier(.2,0,0,1), opacity .2s, color .15s }
-.who-head.empty { max-height:0; margin-top:0; padding-bottom:0; opacity:0; overflow:hidden }
-body.dragging .who-head.empty { max-height:3em; margin-top:1.5em; padding-bottom:.5em; opacity:1 }
-body.dragging .who-head.empty:first-child { margin-top:.5em }
+.who-head.empty, .who-head.pair { max-height:0; margin-top:0; padding-bottom:0; opacity:0; overflow:hidden }
+body.dragging .who-head.empty, body.dragging .who-head.pair { max-height:3em; margin-top:1.5em; padding-bottom:.5em; opacity:1 }
+body.dragging .who-head.empty:first-child, body.dragging .who-head.pair:first-child { margin-top:.5em }
+.who-text { font-size:var(--fs-s); font-weight:600 }
 body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { margin-top:.5em }
 /* 落ちる先の欄: 見出しのピクトグラムと線を明るくする */
 .who-head.drop, .who-head.drop .who-sq { color:var(--ink) }
@@ -1264,28 +1265,37 @@ function renderTasks(now){
 }
 
 /* ---------- 担当（夫・妻）のピクトグラム ---------- */
-// 線だけで、色は付けず字の色のまま。肩の形（角ばる／すそが広がる）で見分ける
+// 線だけで、色は付けず字の色のまま。夫は犬、妻は猫の頭の形で見分ける
+// 形は Lucide（https://lucide.dev, ISC License, Copyright (c) Lucide Contributors）の dog / cat をそのまま使う
 var WHO_ORDER = ['', '妻', '夫']; // 欄の順: ふたり → ママ → パパ
-var WHO_SVG = {
-  '夫': '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20v-1a4.5 4.5 0 0 1 4.5-4.5h4a4.5 4.5 0 0 1 4.5 4.5v1"/>',
-  '妻': '<circle cx="12" cy="8" r="3.2"/><path d="M5 20l2.4-3.9a3.5 3.5 0 0 1 3-1.6h3.2a3.5 3.5 0 0 1 3 1.6L19 20"/>'
-};
+var DOG_SVG = '<path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17z"/>' +
+  '<path d="M4.42 11.247A13.2 13.2 0 0 0 4 14.556C4 18.728 7.582 21 12 21s8-2.272 8-6.444a11.7 11.7 0 0 0-.493-3.309"/>' +
+  '<path d="M8.5 8.5c-.384 1.05-1.083 2.028-2.344 2.5-1.931.722-3.576-.297-3.656-1-.113-.994 1.177-6.53 4-7 1.923-.321 3.651.845 3.651 2.235A7.5 7.5 0 0 1 14 5.277c0-1.39 1.844-2.598 3.767-2.277 2.823.47 4.113 6.006 4 7-.08.703-1.725 1.722-3.656 1-1.261-.472-1.855-1.45-2.239-2.5"/>';
+var CAT_SVG = '<path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17z"/>' +
+  '<path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7s4.72.23 6.5 2.23A9 9 0 0 1 12 5"/>';
+var WHO_SVG = { '夫': DOG_SVG, '妻': CAT_SVG };
 function whoIcon(who, cls){
   var s = document.createElement('span'); s.className = cls; s.setAttribute('aria-hidden', 'true');
   s.innerHTML = '<span class="who-sq"><svg viewBox="0 0 24 24">' + WHO_SVG[who] + '</svg></span>';
   return s;
 }
 // 見出しはピクトグラムだけ（読み上げでは「パパの担当」など）
-// 担当なしは、ふたり並んだ形（どちらがやってもいい）
-var PAIR_SVG = '<circle cx="7" cy="9" r="2.6"/><path d="M2.5 20v-1a3.5 3.5 0 0 1 3.5-3.5h2a3.5 3.5 0 0 1 3.5 3.5v1"/>' +
-  '<circle cx="17" cy="9" r="2.6"/><path d="M12.5 20l2-3.2a2.8 2.8 0 0 1 2.4-1.3h.2a2.8 2.8 0 0 1 2.4 1.3l2 3.2"/>';
 // 見出しのアイコンの viewBox。左端を「線の見えている左端（線の太さの半分も含む）」にして、
 // どのアイコンも線の左端がチェックの丸の左端にぴったりそろうようにする
-var HEAD_BOX = { '夫':'4.7 0 24 24', '妻':'4.2 0 24 24', '':'1.7 0 24 24' };
+var HEAD_BOX = { '夫':'1.5 0 24 24', '妻':'1.9 0 24 24' };
 function whoHead(list, who){
+  // 担当なし（ふたりのどちらか）の欄は見出しを出さず、いちばん上に並べる。
+  // ドラッグで担当なしへ戻せるよう、見出しの行は残し、ドラッグしているあいだだけ「ふたり」と字で出す
   var el = who ? iconHead(list, 'who-head', WHO_SVG[who], WHO_NAME[who] + 'の担当', HEAD_BOX[who])
-    : iconHead(list, 'who-head', PAIR_SVG, 'ふたりのどちらか', HEAD_BOX['']);
+    : textHead(list, 'ふたり', 'ふたりのどちらか');
   el.setAttribute('data-who', who);
+  return el;
+}
+function textHead(list, text, say){
+  var el = document.createElement('li'); el.className = 'who-head pair';
+  el.setAttribute('role', 'heading'); el.setAttribute('aria-level', '3'); el.setAttribute('aria-label', say);
+  el.innerHTML = '<span class="who-text" aria-hidden="true">' + text + '</span>';
+  list.appendChild(el);
   return el;
 }
 // アイコンだけの見出し（読み上げでは say を読む）
