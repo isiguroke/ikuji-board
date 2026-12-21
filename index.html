@@ -2298,10 +2298,7 @@ function placeTabInd(move){
   var bar = nav.getBoundingClientRect(), rect = tab.getBoundingClientRect(), size = getComputedStyle(tab);
   var x = rect.left - bar.left - nav.clientLeft + (rect.width - parseFloat(size.width)) / 2;
   var y = rect.top - bar.top - nav.clientTop + (rect.height - parseFloat(size.height)) / 2;
-  // スマホの下線のタブでは、件数のバッジの下に線を引かない（線は名前の文字の幅だけ）
-  var w = parseFloat(size.width), badge = tab.querySelector('.tab-badge');
-  if (badge && window.matchMedia('(max-aspect-ratio: 5/4)').matches) w -= badge.offsetWidth + parseFloat(getComputedStyle(badge).marginLeft || 0);
-  ind.style.width = w + 'px';
+  ind.style.width = size.width;
   ind.style.height = size.height;
   ind.style.transform = 'translate(' + x + 'px,' + y + 'px)';
   nav.classList.add('ready');
