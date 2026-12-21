@@ -42,9 +42,10 @@ export async function onRequestGet({ request, env }) {
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
-  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily] = await Promise.all([getPiyolog(env), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz))]);
+  const pmeta = {}; // ぴよログを取りに行った時刻（at）が入る。画面の更新ボタンが、次に取りに行ける時刻を知るのに使う
+  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz))]);
   const birthday = gitBirthday || (/^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null);
-  return json({ piyolog, calendar, tasks, plants, cats, food, weather, birthday, daily, generated_at: new Date().toISOString() }, 200);
+  return json({ piyolog, piyolog_at: pmeta.at ? new Date(pmeta.at).toISOString() : null, calendar, tasks, plants, cats, food, weather, birthday, daily, generated_at: new Date().toISOString() }, 200);
 }
 
 function json(body, status) {
@@ -133,12 +134,12 @@ export function parseBirthday(text) {
 }
 
 /* ---------- ぴよログ ---------- */
-async function getPiyolog(env) {
+async function getPiyolog(env, meta) {
   const url = (env.PIYOLOG_FEED_URL || '').trim();
   if (!url) return { error: { code: 'not_configured' } };
   if (!PIYOLOG_RE.test(url)) return { error: { code: 'bad_feed_url' } };
   // 実行単位が複数あっても1分に1回になるよう、共有の置き場所で数える。失敗も覚えておき、連続で問い合わせない
-  return refresh(await sharedStore('piyolog', url), PIYOLOG_TTL, async () => {
+  return refresh(await sharedStore('piyolog', url), PIYOLOG_TTL, meta, async () => {
     try {
       const res = await fetch(url, { headers: { accept: 'application/json' } });
       const body = await res.json().catch(() => null);
@@ -255,14 +256,16 @@ async function sharedStore(name, id, ok = () => true) {
 }
 
 // 読み直すあいだにボードから書き込まれた（置いてある方が読み始めより新しい）ときは、読んだ古い中身で上書きしない
-async function refresh(store, ttl, load) {
+// meta があれば、返す値を取りに行った時刻を meta.at に入れる
+async function refresh(store, ttl, meta, load) {
   const hit = await store.get();
-  if (hit && Date.now() - hit.at < ttl) return hit.value;
+  if (hit && Date.now() - hit.at < ttl) { if (meta) meta.at = hit.at; return hit.value; }
   const started = Date.now();
   const value = await load();
   const latest = await store.get();
-  if (latest && latest.at > started) return latest.value;
+  if (latest && latest.at > started) { if (meta) meta.at = latest.at; return latest.value; }
   await store.put({ at: started, value });
+  if (meta) meta.at = started;
   return value;
 }
 
@@ -314,7 +317,7 @@ function getCats(env) { return getGithubFile(catsConfig(env), 'cats', parseCare)
 function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood); }
 async function getGithubFile(cfg, key, parse) {
   if (!cfg || cfg.error) return cfg;
-  return refresh(await fileStore(key, cfg), TASKS_TTL, async () => {
+  return refresh(await fileStore(key, cfg), TASKS_TTL, null, async () => {
     try {
       const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
       if (res.ok) return parse(await res.text());

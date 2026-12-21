@@ -322,9 +322,14 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .task-msg { color:var(--over-ink); font-size:var(--fs-s); padding-bottom:.5em }
 #task-list.scroll, ul.scroll { overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain }
 /* タスクの操作: CardAction の枠だけの丸いアイコンボタン（Button outline・icon） */
-.p-add { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.p-add, .p-icon { flex:none; width:2em; height:2em; display:inline-grid; place-items:center; padding:0; margin:-.375em 0 -.375em .5em; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line-2); border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
 .p-add[hidden] { display:none }
-.p-add svg { width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:3.5; stroke-linecap:round }
+/* 日付の左: 全部を読み直すボタン（Lucide の rotate-cw）。読んでいるあいだ（ぴよログの1分待ちも含む）は回る */
+#refresh { margin:-.375em 0 }
+#refresh svg { stroke-width:2.25; stroke-linejoin:round }
+#refresh.busy svg { animation:spin 900ms linear infinite }
+@keyframes spin { to { transform:rotate(360deg) } }
+.p-add svg, .p-icon svg { width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:3.5; stroke-linecap:round }
 #task-menu:focus { outline:none }
 #task-menu { position:fixed; inset:auto; margin:0; padding:6px; width:min(12em,90vw); background:var(--face); color:var(--ink); border:1px solid var(--line-2); border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.16); font-size:max(16px,var(--fs)) }
 #task-menu::backdrop { background:transparent }
@@ -532,7 +537,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .panel { padding:0; background:transparent; border:0; border-radius:0 }
   #v-board, .dash, .dash-lists, .plants, .shop { row-gap:48px }
   .screen { row-gap:40px } /* タブと最初の欄の間 */
-  header { row-gap:24px } /* 日付とタブの間 */
+  header { row-gap:40px } /* 日付とタブの間（画面の上の端と日付の間、タブと最初の欄の間と同じ） */
   /* スクロールする欄は左右に .75em・上に .5em だけ広げる。リストの左右のはみ出し（フォーカスの枠・期限の札）と
      見出しの「…」ボタンの上を欠けさせず、横にはみ出して指で左右に動いてしまわないように */
   #v-board, .dash, .plants { margin:-.5em -.75em 0; padding:.5em .75em 0; overflow-x:hidden; touch-action:pan-y }
@@ -549,6 +554,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 
 @media (max-width: 600px) {
   .screen {
+    /* ホーム画面から開くと、画面の上の端（時刻・電池の下あたり）がぼかされるので、日付をその下まで下げる */
+    padding-top:calc(40px + env(safe-area-inset-top,0px));
     padding-left:calc(24px + env(safe-area-inset-left,0px));
     padding-right:calc(24px + env(safe-area-inset-right,0px));
   }
@@ -559,16 +566,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
    - マウスのある端末だけ、指したときに面を少し明るく（スマホ・テレビでは出さない）
    - スマホでは、見た目はそのままで押せる範囲を上下 44px に
    - 設定・追加の画面は、中心から少し大きくなりながら出る */
-.p-add, .sheet button { transition:transform 120ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease), opacity .3s }
-.tabs button:active, .p-add:active, .sheet button:active { transform:scale(.97) }
+.p-add, .p-icon, .sheet button { transition:transform 120ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease), opacity .3s }
+.tabs button:active, .p-add:active, .p-icon:active, .sheet button:active { transform:scale(.97) }
 @media (hover: hover) and (pointer: fine) {
   .tabs button:not([aria-selected="true"]):hover { color:var(--ink) }
-  .p-add:hover, .sheet button:not(.primary):hover { background:var(--well) }
+  .p-add:hover, .p-icon:hover, .sheet button:not(.primary):hover { background:var(--well) }
   .task:not(.checking):hover::before, .plant:not(.checking):hover::before { border-color:var(--muted) }
 }
 @media (pointer: coarse) {
-  .p-add, .tabs button { position:relative }
-  .p-add::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
+  .p-add, .p-icon, .tabs button { position:relative }
+  .p-add::after, .p-icon::after { content:""; position:absolute; left:0; right:0; top:50%; height:44px; transform:translateY(-50%) }
 }
 .settings:not([hidden]) { animation:fade-in 200ms var(--ease) }
 .settings:not([hidden]) .sheet { animation:sheet-in 360ms var(--ease) }
@@ -582,8 +589,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .clock .dg .out { display:none }
   .tabs-ind, .tabs button { transition:none }
   .settings:not([hidden]) .sheet { animation:sheet-fade 160ms var(--ease) }
-  .tabs button:active, .p-add:active, .sheet button:active, .task:active::before, .plant:active::before { transform:none }
+  .tabs button:active, .p-add:active, .p-icon:active, .sheet button:active, .task:active::before, .plant:active::before { transform:none }
   .screen { transition:none }
+  #refresh.busy svg { animation:none }
+  #refresh.busy { opacity:.5 }
   .undo-bar.in { animation:fade-in 160ms var(--ease) }
   .undo-bar.out { animation:fade-out 160ms var(--ease) forwards }
 }
@@ -599,7 +608,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
       <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
       <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
     </nav>
-    <div class="date"><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
+    <div class="date"><button type="button" class="p-icon" id="refresh" aria-label="読み直す" title="読み直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
 
   <div class="view" id="v-board" role="tabpanel" aria-labelledby="tab-board">
@@ -2592,7 +2601,8 @@ var ERR = { feed_unavailable:'URLが無効か期限切れです', rate_limit_exc
 function feedError(code, status){ return ERR[code] || ('取得できませんでした（' + (code || status) + '）'); }
 function succeed(json){
   data = json; lastOk = Date.now(); lastErr = null; failures = 0;
-  timer = setTimeout(poll, 2 * 60 * 1000);
+  // こどものタブを出しているときは1分ごと（ぴよログはサーバーで1分に1回まで）、ほかは2分ごと
+  timer = setTimeout(poll, (view === 'board' ? 60 : 120) * 1000);
   render();
 }
 function fail(e){
@@ -2602,12 +2612,32 @@ function fail(e){
   timer = setTimeout(poll, wait * (0.8 + Math.random() * 0.4));
   render();
 }
+// 更新ボタン（日付の左）: 押したらすぐ全部を読み直す（いつもの1回の /api/data と同じ。カレンダー・天気などはサーバーの使い回しのまま）。サーバーのぴよログが押す前に取ったもの（1分に1回のルールで使い回し）なら、
+// 次に取りに行ける時刻（取った時刻の1分後）まで待って、もう一度読む（2回まで）
+var piyologAt = 0, refreshAsk = 0, refreshTries = 0, refreshTimer = null;
+function askRefresh(){
+  if (refreshAsk) return;
+  refreshAsk = Date.now(); refreshTries = 0; clearTimeout(refreshTimer);
+  drawFresh();
+  if (isDemo){ setTimeout(function(){ poll(); refreshAsk = 0; drawFresh(); }, 600); return; }
+  poll(); // 読んでいる途中なら何もしない（その結果のあと afterPoll が続きを決める）
+}
+function afterPoll(){
+  if (refreshAsk){
+    refreshTries++;
+    if (piyologAt >= refreshAsk - 1000 || lastErr || refreshTries > 2) refreshAsk = 0;
+    else refreshTimer = setTimeout(poll, Math.max(1500, piyologAt + 60 * 1000 + 1500 - Date.now()));
+  }
+  drawFresh();
+}
+function drawFresh(){ $('#refresh').classList.toggle('busy', !!refreshAsk); }
+$('#refresh').addEventListener('click', askRefresh);
 // polling: 読んでいる途中か（二重に読まない）。lastWrite: ボードから書き込んで、読み直した結果を受け取った時刻
 var polling = false, lastWrite = 0;
 function poll(){
   if (polling) return; // 読んでいる途中なら、その結果を待つ（終わったら次の回が予約される）
   clearTimeout(timer);
-  if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); timer = setTimeout(poll, 60 * 1000); return; }
+  if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); lastOk = Date.now(); lastErr = null; render(); drawFresh(); timer = setTimeout(poll, 60 * 1000); return; }
   // Cloudflare 版の /api/data を読む。JSON が返らないところ（ローカルなど）では表示できない（?demo ならデモ）
   polling = true;
   var started = Date.now();
@@ -2636,13 +2666,14 @@ function poll(){
         food = j.food || null;
         weather = j.weather || null;
         serverBirthday = j.birthday || '';
+        piyologAt = j.piyolog_at ? Date.parse(j.piyolog_at) || 0 : 0;
         var p = j.piyolog || {};
         if (p.error) throw new Error(feedError(p.error.code));
         if (!Array.isArray(p.records)) throw new Error('データの形式が想定と違います');
         return p;
       });
     })
-    .then(function(p){ end(); succeed(p); }, function(e){ end(); fail(e && e.name === 'AbortError' ? new Error('通信できませんでした') : e); });
+    .then(function(p){ end(); succeed(p); afterPoll(); }, function(e){ end(); fail(e && e.name === 'AbortError' ? new Error('通信できませんでした') : e); afterPoll(); });
 }
 /* ---------- デモデータ（架空） ---------- */
 // 日ごとに同じ記録を生成し、更新時は現在時刻までの分だけ表示する。
