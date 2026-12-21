@@ -95,15 +95,9 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #tab-dash, #tab-shop { padding-top:.5em; padding-bottom:.5em } /* アイコン（1.25em）の高さを、字の行（1.5em）とそろえる */
 .tabs button[aria-selected="true"] { color:var(--bg) }
 /* いまやるの件数: タブの名前の右の小さな札。遅れがあれば赤、なければ黄（期限の札と同じ色） */
-.tab-badge { display:inline-flex; align-items:center; justify-content:center; min-width:1.5em; height:1.5em; margin-left:.375em; padding:0 .4em; font-size:var(--fs-s); font-weight:500; line-height:1; vertical-align:.1em; border-radius:999px; color:var(--warn-ink); background:rgba(249,163,0,.14); border:1px solid rgba(249,163,0,.35); font-variant-numeric:tabular-nums }
-.tab-badge.late { color:var(--over-ink); background:rgba(238,52,59,.14); border-color:rgba(238,52,59,.4) }
-/* 選択中のタブでは背景との明暗差を保つ */
-.tabs button[aria-selected="true"] .tab-badge { color:#8a5200; background:rgba(249,163,0,.16); border-color:rgba(249,163,0,.45) }
-.tabs button[aria-selected="true"] .tab-badge.late { color:#b3141b; background:rgba(238,52,59,.1); border-color:rgba(238,52,59,.35) }
-@media (prefers-color-scheme: light) {
-  .tabs button[aria-selected="true"] .tab-badge { background:#ffebc7 }
-  .tabs button[aria-selected="true"] .tab-badge.late { background:#ffdee5 }
-}
+.tab-badge { display:inline-flex; align-items:center; justify-content:center; min-width:1.5em; height:1.5em; margin-left:.375em; padding:0 .4em; font-size:var(--fs-s); font-weight:500; line-height:1; vertical-align:.1em; border-radius:4px; color:inherit; background:color-mix(in srgb, currentColor 14%, transparent); font-variant-numeric:tabular-nums }
+/* 件数は色をつけず、タブの字の色を薄く敷くだけ（選択中のタブでも同じ式で明暗が合う）。遅れているときだけ赤 */
+.tab-badge.late, .tabs button[aria-selected="true"] .tab-badge.late { color:#fff; background:var(--over) }
 .tabs:not(.ready) button[aria-selected="true"] { background:var(--ink) } /* JS が丸を置くまでの代わり */
 
 /* 切り替える画面 */
