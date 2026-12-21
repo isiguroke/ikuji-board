@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { eventsBetween, parseTasks, splitLines } from '../functions/api/data.js';
+import { setWhoMany } from '../functions/api/tasks.js';
+
+test('BYDAY と BYMONTHDAY が両方ある繰り返しは、両方に当てはまる日だけ', () => {
+  // 小型不燃ごみ（第1・第3水曜）の前の晩: 火曜で、1〜6日・14〜20日・月末
+  const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:a', 'SUMMARY:明日のごみ：小型不燃ごみ',
+    'DTSTART:20261215T145900Z', 'DTEND:20261215T150000Z',
+    'RRULE:FREQ=MONTHLY;BYDAY=TU;BYMONTHDAY=1,2,3,4,5,6,14,15,16,17,18,19,20,-1',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const from = Date.parse('2026-12-14T00:00:00+09:00'), to = Date.parse('2027-02-01T00:00:00+09:00');
+  const days = eventsBetween(ics, from, to, 'Asia/Tokyo')
+    .map((e) => new Date(e.start + 9 * 3600000).toISOString().slice(0, 10));
+  assert.deepEqual(days, ['2026-12-15', '2027-01-05', '2027-01-19']);
+});
+
+test('買い物は、担当を変えずに並べ替えられる', () => {
+  const lines = splitLines('- [ ] 洗濯\n\n## 買い物\n- [ ] 牛乳\n- [ ] 卵\n- [ ] パン\n');
+  const t = parseTasks(lines.join('\n'));
+  const pan = t.items.find((x) => x.text === 'パン');
+  const r = setWhoMany([{ line: pan.line, text: 'パン', who: '', before: '牛乳' }])(lines);
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.deepEqual(lines.slice(3, 6), ['- [ ] パン', '- [ ] 牛乳', '- [ ] 卵']);
+  // 担当を付けたり、やることの間へ移したりはできない
+  const l2 = splitLines('- [ ] 洗濯\n\n## 買い物\n- [ ] 牛乳\n');
+  assert.ok(setWhoMany([{ line: 3, text: '牛乳', who: '夫' }])(l2).error);
+  assert.ok(setWhoMany([{ line: 3, text: '牛乳', who: '', before: '洗濯' }])(l2).error);
+});

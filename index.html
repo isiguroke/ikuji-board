@@ -1519,7 +1519,7 @@ function showRow(li){
 }
 
 /* ---------- 担当と並びをドラッグで変える ---------- */
-// ダッシュボードのタスク（字下げなし・買い物でない・済みにしかけていないもの）を、ドラッグして落とした欄・場所へ動かす。子は親と一緒に動く。
+// ダッシュボードのタスク（字下げなし・済みにしかけていないもの）を、ドラッグして落とした欄・場所へ動かす。子は親と一緒に動く。買い物は買い物リストの中だけで並べ替える。
 // マウスは押したまま少し動かすと、指（タッチ）は 0.45 秒長押しすると持ち上がる（すぐ動かしたときはスクロール）。
 // 持ち上げた行は浮いた札になって指に付いてくる。元の場所には同じ高さのすき間が残り、指の位置に合わせてすき間が移って、
 // まわりの行がよける（欄をまたいでもよい）。落とすと札がすき間に収まる。
@@ -1530,7 +1530,7 @@ var moveOps = [], sentOps = [], whoTimer = null, WHO_WAIT = 10000, MOVE_MS = 200
 function whoOf(it){ return it.who || ''; }
 function keyText(key){ return key.slice(key.indexOf('\t') + 1); }
 function taskByKey(key){ return (taskView || (tasks && tasks.items) || []).filter(function(x){ return taskKey(x) === key; })[0]; }
-function canDrag(it){ return !!it && it.parent == null && it.group !== '買い物' && !pend[taskKey(it)] && !$('#task-add').hidden; }
+function canDrag(it){ return !!it && it.parent == null && !pend[taskKey(it)] && !$('#task-add').hidden; }
 // ファイルのタスクに、送っている途中の変更と、まだ送っていない変更を順に当てた並び（担当を変えたものは写しにする）
 function viewItems(){
   var items = ((tasks && tasks.items) || []).slice();
@@ -1552,14 +1552,16 @@ function viewItems(){
   });
   return items;
 }
-$('.dash-lists').addEventListener('pointerdown', function(e){
+// 買い物リストも、リストの中で並べ替えられる（担当や「いまやる」「これから」には移さない）
+['.dash-lists', '#home-shop-list', '#shop-list'].forEach(function(sel){ $(sel).addEventListener('pointerdown', pressDown); });
+function pressDown(e){
   if (drag || settling || (e.pointerType === 'mouse' && e.button !== 0)) return;
   var li = e.target.closest && e.target.closest('.task');
   if (!li || !canDrag(taskByKey(li.getAttribute('data-key')))) return;
   clearPress();
   press = { key:li.getAttribute('data-key'), li:li, x:e.clientX, y:e.clientY, id:e.pointerId, mouse:e.pointerType === 'mouse', timer:null };
   if (!press.mouse) press.timer = setTimeout(function(){ if (press) startDrag(press.x, press.y); }, 450);
-});
+}
 function clearPress(){ if (press) clearTimeout(press.timer); press = null; }
 document.addEventListener('pointermove', function(e){
   if (drag){ if (e.pointerId === drag.id){ e.preventDefault(); moveDrag(e.clientX, e.clientY); } return; }
@@ -1592,26 +1594,28 @@ function startDrag(x, y){
   g.className = 'drag-ghost'; g.setAttribute('aria-hidden', 'true');
   card.className = 'drag-card';
   rows.forEach(function(row){ var c = row.cloneNode(true); c.removeAttribute('tabindex'); c.removeAttribute('role'); card.appendChild(c); });
-  g.style.width = (r.width + pad * 2) + 'px'; g.style.fontSize = getComputedStyle($('#task-list')).fontSize;
+  g.style.width = (r.width + pad * 2) + 'px'; g.style.fontSize = getComputedStyle(li.parentNode).fontSize;
   g.appendChild(card);
   document.body.appendChild(g);
   // 元の場所には、同じ高さのすき間を置く
   var hole = document.createElement('li'); hole.className = 'drag-hole'; hole.style.height = h + 'px';
   li.parentNode.insertBefore(hole, li);
   rows.forEach(function(row){ row.classList.add('drag-away'); });
-  var section = li.parentNode.querySelectorAll('[data-who]')[WHO_ORDER.indexOf(whoOf(it))];
+  var shop = it.group === '買い物';
+  var section = shop ? li.parentNode : li.parentNode.querySelectorAll('[data-who]')[WHO_ORDER.indexOf(whoOf(it))];
   // すき間がカードを移っても、指の下で移動先がずれないよう高さを保つ。
   ['.p-tasks','.p-tasks-later'].forEach(function(sel){
     var panel = $(sel);
     if (!panel.classList.contains('folded')) panel.style.minHeight = panel.getBoundingClientRect().height+'px';
   });
-  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
+  drag = { key:taskKey(it), line:it.line, text:it.text, due:it.due || '', who:whoOf(it), shop:shop, from:section, to:section, ref:n, ref0:n, ghost:g, hole:hole, h:h, pad:pad, id:id, dx:x - r.left + pad, dy:y - r.top };
   document.body.classList.add('dragging');
   markHead();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
   moveDrag(x, y);
 }
 function moveDrag(x, y){
+  if (drag.shop) return moveShopDrag(x, y);
   var stacked = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
   var dest = $('.p-tasks-later').getBoundingClientRect();
   var later = stacked ? y >= dest.top : x >= dest.left;
@@ -1651,7 +1655,32 @@ function moveDrag(x, y){
     if (drag && scroller.scrollTop !== before) moveDrag(x, y);
   });
 }
+// 買い物: 同じリストの中で、指より下にある最初の品の前へ（段組みの買い物タブでは、指より右の段も「下」とみなす）
+function moveShopDrag(x, y){
+  var list = drag.from;
+  drag.ghost.style.transform = 'translate(' + Math.round(x - drag.dx) + 'px,' + Math.round(y - drag.dy) + 'px)';
+  var rows = [].filter.call(list.children, function(n){ return n.classList.contains('task') && !n.classList.contains('child') && !n.classList.contains('drag-away'); });
+  var rects = rows.map(function(n){ return n.getBoundingClientRect(); }), ref = null;
+  var left = Math.min.apply(null, rects.map(function(b){ return b.left; }).concat(x));
+  var right = Math.max.apply(null, rects.map(function(b){ return b.right; }).concat(left));
+  var cx = Math.min(Math.max(x, left), right);
+  for (var i = 0; i < rows.length; i++){
+    var b = rects[i], inCol = cx >= b.left && cx <= b.right;
+    if ((!inCol && b.left > cx) || (inCol && y < b.top + b.height / 2)){ ref = rows[i]; break; }
+  }
+  if (ref !== drag.ref){ drag.ref = ref; moveHole(ref); }
+  cancelAnimationFrame(drag.scrollFrame);
+  var stacked = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
+  var scroller = stacked && list.id === 'home-shop-list' ? $('#v-dash') : list;
+  var lb = scroller.getBoundingClientRect(), edge = y < lb.top + 40 ? -1 : y > lb.bottom - 40 ? 1 : 0;
+  if (edge) drag.scrollFrame = requestAnimationFrame(function(){
+    var before = scroller.scrollTop;
+    scroller.scrollTop += edge * 8;
+    if (drag && scroller.scrollTop !== before) moveShopDrag(x, y);
+  });
+}
 function markHead(){
+  if (drag.shop) return;
   var later = drag.to.parentNode === $('#later-list');
   $('.p-tasks').classList.toggle('drop', !later);
   $('.p-tasks-later').classList.toggle('drop', later);
@@ -1660,7 +1689,7 @@ function markHead(){
 }
 // すき間を ref の前（null なら最後）へ移す。新しいすき間は開き、古いすき間は閉じる
 function moveHole(ref){
-  var list = drag.to.parentNode, old = drag.hole, hole = document.createElement('li');
+  var list = drag.shop ? drag.from : drag.to.parentNode, old = drag.hole, hole = document.createElement('li');
   hole.className = 'drag-hole'; hole.style.height = '0px';
   list.insertBefore(hole, ref);
   hole.getBoundingClientRect(); // 0 の高さを一度描いてから開く
@@ -1671,8 +1700,9 @@ function moveHole(ref){
 }
 // すき間の場所を、すぐ下のタスクの前（before）か、すぐ上のタスクの後ろ（after）として書く。欄が空なら場所は変えない
 function holeOp(d){
-  var op = { key:d.key, line:d.line, text:d.text, who:d.to.getAttribute('data-who'), later:d.to.parentNode === $('#later-list') };
-  if (d.due) return op; // 期限のあるタスクは期限の順に並ぶので、場所は変えない
+  var op = d.shop ? { key:d.key, line:d.line, text:d.text, who:'' } :
+    { key:d.key, line:d.line, text:d.text, who:d.to.getAttribute('data-who'), later:d.to.parentNode === $('#later-list') };
+  if (d.due && !d.shop) return op; // 期限のあるタスクは期限の順に並ぶので、場所は変えない
   function skip(n){ return n && (n.classList.contains('drag-away') || n.classList.contains('drag-hole')); }
   var n = d.hole.nextElementSibling;
   while (skip(n)) n = n.nextElementSibling;
@@ -2690,11 +2720,13 @@ function renderKidLists(now, v){
     (ready ? due : later).push({ el:$('#c-'+id), at:at });
   });
   var bath = $('#bath');
-  var done = !!v.bath && v.bath.t >= dayStart(now) && v.bath.t <= now;
+  // 前回のおふろから24時間たったら「いまやる」に出す
+  var done = !!v.bath && v.bath.t <= now && now - v.bath.t < 24 * HOUR;
+  function bathAt(t){ return (t >= dayStart(now) ? '' : t >= dayStart(now) - 24 * HOUR ? 'きのう ' : mmdd(t) + ' ') + hm(t); }
   bath.classList.toggle('done', done);
-  $('#bath-v').textContent = !data ? '—' : done ? '済み '+hm(v.bath.t) : '今日';
-  $('#bath-s').textContent = !data ? '' : done ? 'ぴよログに記録済み' :
-    v.bath ? '前回 きのう '+hm(v.bath.t) : '今日はまだ記録がありません';
+  $('#bath-v').textContent = !data ? '—' : done ? '済み '+bathAt(v.bath.t) : 'そろそろ';
+  $('#bath-s').textContent = !data ? '' : done ? 'ぴよログに記録済み（24時間たったら知らせます）' :
+    v.bath ? '前回 '+bathAt(v.bath.t)+' から24時間たちました' : 'この24時間に記録がありません';
   (data && !done ? due : later).push({ el:bath, at:Infinity });
   function place(box, rows, empty){
     empty.hidden = !!rows.length;

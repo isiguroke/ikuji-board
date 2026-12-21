@@ -19,7 +19,7 @@
 //    before があれば、そのタスク（字下げなし、名前で探す）の行の前へ、after があればそのタスクの子の後ろへ、
 //    行を子ごと移す。どちらもなければ場所は変えない。
 //    字下げなしのタスクの行の、名前の後ろの「 夫」「 妻」を書き換える（who が "" なら外す）。期限（📅）はそのまま残す。
-//    子の行と、## 買い物 のタスクは変えない（子は親の欄に入り、買い物は担当で分けないため）。
+//    子の行は変えない（子は親の欄に入るため）。## 買い物 のタスクは担当を変えず（who は "" だけ）、並びだけ変える。
 //    完了にしたときは、戻すのに使う undo（済みにした行の番号と、書き換えたあとの行の中身）も返す。
 // 4. 完了を戻す: { "action": "undone", "lines": [{ "line": 12, "raw": "- [x] 出生届を出す" }, ...] }
 //    「完了にする」が返した undo をそのまま送る。行の中身が同じ「- [x]」の行を「- [ ]」に戻す。
@@ -233,7 +233,8 @@ export function setWho(line, text, who, later) {
   return (lines, before) => {
     const item = findItem(before, line, text, '');
     if (!item || item.parent != null) return { error: { code: 'conflict' } };
-    if (item.group === '買い物') return { error: { code: 'bad_request' } };
+    // 買い物は担当や「これから」に分けず、並べ替えだけ（担当なし・分類そのままのときだけ受け付ける）
+    if (item.group === '買い物') return who === '' && (later === undefined || !!later === !!item.later) ? { unchanged: true } : { error: { code: 'bad_request' } };
     const nextLater = later === undefined ? !!item.later : later;
     const sameWho = (item.who || '') === who;
     if (sameWho && !!item.later === nextLater) return { unchanged: true };

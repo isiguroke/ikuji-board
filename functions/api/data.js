@@ -989,6 +989,11 @@ function monthDays(r, y, mo, base) {
       if (b.n === 0) all.forEach((d) => days.add(d));
       else { const d = b.n > 0 ? all[b.n - 1] : all[all.length + b.n]; if (d) days.add(d); }
     }
+    // BYDAY と BYMONTHDAY が両方あるときは、両方に当てはまる日だけ（「火曜で、1〜6日か14〜20日」など）
+    if (r.bymonthday && r.bymonthday.length) {
+      const ok = new Set(r.bymonthday.map((md) => (md > 0 ? md : dim + md + 1)));
+      for (const d of [...days]) if (!ok.has(d)) days.delete(d);
+    }
   } else {
     const list = r.bymonthday && r.bymonthday.length ? r.bymonthday : [base.d];
     for (const md of list) {
