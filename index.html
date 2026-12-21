@@ -269,7 +269,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 }
 /* 担当（夫・妻）: 名前のすぐ右に小さな札。期限は右端に寄せる */
 .task-who { flex:none; margin-left:-.25em }
-.task-who .who-sq { display:block; transform:translateY(-.06em) } /* 字の並びの中に置くと下がるので、行の真ん中にそろえる（行は align-items:center）。人の形は下が重いので、さらに少し上げて字の真ん中に合わせる */
+.task-who .who-sq { display:block; transform:translateY(.06em) } /* 字の並びの中に置くと下がるので、行の真ん中にそろえる（行は align-items:center）。Noto Sans JP の字の見えている部分は行の真ん中より .06em ほど低いので、アイコンも同じだけ下げてそろえる */
 /* ピクトグラムは正方形の中に、線だけで描く（板や枠は付けない。線は字の色） */
 .who-sq { display:inline-block; width:1.125em; height:1.125em; color:var(--ink-2); vertical-align:middle }
 .who-sq svg { display:block; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round } /* 犬・猫の絵は枠いっぱいに描かれているので、枠を小さめにし、線は太めにして見た目の太さを前とそろえる */
@@ -386,7 +386,9 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .done { display:flex; align-items:center; gap:1.25em; padding:.2em 0; line-height:1.5 }
 .done.busy { opacity:.5 }
 .done-time { flex:none; min-width:4.25em; font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums }
-.done-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.done-main { flex:1; min-width:0; display:flex; align-items:center; gap:.5em } /* 名前と、担当があればそのアイコン（タスクの行と同じ） */
+.done-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.done-main .task-who { margin-left:0 }
 .done-undo { flex:none; font:inherit; font-size:var(--fs-s); font-weight:500; color:var(--ink-2); background:transparent; border:1px solid var(--line-2); border-radius:999px; padding:0 .875em; min-height:2.25em; cursor:pointer }
 /* もっと見る: 下線の文字でなく、真ん中に置いた控えめな行 */
 .done-more { display:flex; align-items:center; justify-content:center; gap:.375em; width:100%; margin-top:.75em; padding:.5em 0; min-height:44px; font:inherit; font-size:var(--fs-s); font-weight:500; color:var(--muted); background:transparent; border:0; border-top:1px solid var(--line-2); cursor:pointer; transition:color 150ms var(--ease) }
@@ -1413,7 +1415,7 @@ function commitTask(key){
       tasks.items = tasks.items.concat(removed).sort(function(a, b){ return a.line - b.line; });
       tasks.done = Math.max(0, (tasks.done || 0) - removed.length);
     }
-    var demoSha = me ? demoDone('task', me.text, restore) : null;
+    var demoSha = me ? demoDone('task', me.text, restore, me.who || (me.parent != null ? (tasks.items.concat(removed).filter(function(x){ return x.line === me.parent; })[0] || {}).who : '')) : null;
     finish('');
     undo.set(function(){ restore(); doneGone[demoSha] = true; render(); });
     return;
@@ -2296,7 +2298,12 @@ function renderDone(now){
       lastDay = day;
       addLi(list, 'group', day === dayStart(now) ? 'きょう' : day === from ? 'きのう' : md(t) + '（' + WD[new Date(t).getDay()] + '）');
     }
-    var li = addLi(list, 'done' + (doneBusy[it.sha] ? ' busy' : ''), [['done-time', hm(t)], ['done-text', doneLabel(it)]]);
+    var li = addLi(list, 'done' + (doneBusy[it.sha] ? ' busy' : ''), [['done-time', hm(t)]]);
+    var main = document.createElement('span'), name = document.createElement('span');
+    main.className = 'done-main'; name.className = 'done-text'; name.textContent = doneLabel(it);
+    main.appendChild(name);
+    if (it.who && WHO_SVG[it.who]) main.appendChild(whoIcon(it.who, 'task-who'));
+    li.appendChild(main);
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'done-undo'; b.textContent = '戻す'; b.disabled = !!doneBusy[it.sha];
     b.setAttribute('data-sha', it.sha); b.setAttribute('data-kind', it.kind);
@@ -2348,9 +2355,9 @@ $('#done-list').addEventListener('click', function(e){
 });
 // デモ: 済みにしたら一覧の頭に足す（戻すと消す）。restore は一覧から戻したときに表示を前に戻す関数
 var demoSeq = 0;
-function demoDone(kind, text, restore){
+function demoDone(kind, text, restore, who){
   if (!isDemo) return null;
-  var it = { kind:kind, text:text, at:new Date().toISOString(), sha:'demo' + (++demoSeq), restore:restore };
+  var it = { kind:kind, text:text, at:new Date().toISOString(), sha:'demo' + (++demoSeq), restore:restore, who:who || '' };
   doneLog = [it].concat(doneLog || []);
   return it.sha;
 }
@@ -2358,8 +2365,8 @@ function demoDoneLog(){
   var now = Date.now();
   function at(h){ return new Date(now - h * HOUR).toISOString(); }
   return [
-    { kind:'cat', text:'水換え', at:at(2.2), sha:'demo-a' }, { kind:'task', text:'おしりふきを買う', at:at(3.5), sha:'demo-b' },
-    { kind:'plant', text:'パキラ', at:at(20), sha:'demo-c' }, { kind:'task', text:'母子手帳に記入', at:at(26), sha:'demo-d' },
+    { kind:'cat', text:'水換え', at:at(2.2), sha:'demo-a' }, { kind:'task', text:'おしりふきを買う', at:at(3.5), sha:'demo-b', who:'夫' },
+    { kind:'plant', text:'パキラ', at:at(20), sha:'demo-c' }, { kind:'task', text:'母子手帳に記入', at:at(26), sha:'demo-d', who:'妻' },
     { kind:'task', text:'出生届を出す', at:at(52), sha:'demo-e' }, { kind:'cat', text:'トイレ掃除', at:at(75), sha:'demo-f' }
   ];
 }

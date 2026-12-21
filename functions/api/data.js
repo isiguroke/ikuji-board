@@ -44,6 +44,9 @@ export async function onRequestGet({ request, env }) {
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
   const pmeta = {}; // ぴよログを取りに行った時刻（at）が入る。画面の更新ボタンが、次に取りに行ける時刻を知るのに使う
   const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily, history] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz)), getHistory(env)]);
+  // やったことのタスクに、tasks.md の済みの行の担当を付ける（コミットのメッセージには担当がないため）
+  const whoOf = (tasks && tasks.doneWho) || {};
+  if (Array.isArray(history)) history.forEach((it) => { if (it.kind === 'task' && whoOf[it.text]) it.who = whoOf[it.text]; });
   const birthday = gitBirthday || (/^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null);
   return json({ piyolog, piyolog_at: pmeta.at ? new Date(pmeta.at).toISOString() : null, calendar, tasks, plants, cats, food, weather, birthday, daily, history, generated_at: new Date().toISOString() }, 200);
 }
@@ -461,8 +464,10 @@ export function todayIn(tz) { return nowIn(tz).date; }
 // 済みの親の子は、まだでも出さない。done は「- [x]」の行の数（子も数える）
 export function parseTasks(text) {
   const items = [];
+  // 済みの行の担当（名前 → '夫' / '妻'）。やったことの一覧に担当のアイコンを付けるのに使う。子に担当がなければ親の担当
+  const doneWho = {};
   let group = '', done = 0, inCode = false;
-  let top = null; // いまの字下げなしのタスク: { item（まだなら）, done }
+  let top = null; // いまの字下げなしのタスク: { item（まだなら）, done, who }
   const lines = splitLines(text);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -478,11 +483,14 @@ export function parseTasks(text) {
     }
     const isDone = m[2] !== ' ';
     if (isDone) done++;
+    const own = taskParts(!child && m[3].startsWith(LATER_PREFIX) ? m[3].slice(LATER_PREFIX.length) : m[3]);
+    const who = own.who || (child ? top.who : '') || '';
+    if (isDone && own.text && who) doneWho[own.text] = who;
     if (child) {
       if (top.item) top.item.sub.push(i);
       if (isDone || !top.item) continue;
     } else {
-      top = { item: null };
+      top = { item: null, who: own.who || '' };
       if (isDone) continue;
     }
     const later = !child && group !== '買い物' && m[3].startsWith(LATER_PREFIX);
@@ -496,7 +504,7 @@ export function parseTasks(text) {
     else { it.sub = []; top.item = it; }
     items.push(it);
   }
-  return { items, done };
+  return { items, done, doneWho };
 }
 // 子の行の字下げ（半角スペース2つ以上か、タブ）
 const TASK_INDENT = /^(?: {2,}|\t)/;
