@@ -120,7 +120,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #care-track::after { content:""; position:absolute; inset-block:0 2em; right:0; border-right:2px solid var(--muted); pointer-events:none }
 .care-tick { position:absolute; inset-block:0 2em; border-left:1px solid var(--line) }
 .care-tick span { position:absolute; top:100%; left:0; transform:translateX(-50%); white-space:nowrap; padding-top:.4em; color:var(--muted) }
-.care-start, .care-now { position:absolute; bottom:0; white-space:nowrap }
+.care-start, .care-now { position:absolute; top:calc(100% - 1.6em); white-space:nowrap }
 .care-start { left:-1.2em; color:var(--muted) }
 .care-now { right:-1.2em; color:var(--ink); font-weight:600 }
 #care-track button { position:absolute; font:inherit; padding:0; border:0; cursor:pointer; color:#252337 }
@@ -131,7 +131,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .care-band.inferred { background:color-mix(in srgb,var(--face) 65%,var(--ink)) }
 .care-band span { display:block }
 @container (max-width: 6.5em) { .care-band span { display:none } }
-@container (max-width: 2.6em) { .care-band b { display:none } }
+@container (max-width: 3.6em) { .care-band b { display:none } }
 #care-track button:is(:focus-visible,:hover) { outline:2px solid var(--ink); outline-offset:-2px }
 #care-detail { font-size:var(--fs-s); color:var(--muted) }
 #care-detail:empty { display:none }
@@ -140,7 +140,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .daily small { margin-left:auto; font-size:var(--fs-s); color:var(--muted); font-weight:400 }
 .daily-options { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:4px; border-radius:12px; background:var(--bg) }
 .daily-options button { font:inherit; font-size:var(--fs-s); color:var(--muted); border:0; background:none; border-radius:8px; padding:8px 0; min-height:36px; cursor:pointer }
-.daily-options button[aria-pressed=true] { color:var(--ink); background:var(--face); box-shadow:0 0 0 1px var(--line); font-weight:600 }
+.daily-options button[aria-pressed=true] { color:var(--ink); background:var(--drag); box-shadow:0 0 0 1px var(--line); font-weight:600 }
 #daily-chart { display:grid; grid-template-columns:repeat(7,1fr); font-size:var(--fs-s); font-variant-numeric:tabular-nums; text-align:center }
 #daily-chart .skeleton-bars { grid-column:1/-1; height:9em }
 .daily-bar { height:clamp(84px,12vh,160px); display:flex; align-items:end; justify-content:center; border-bottom:1px solid var(--line); margin:1.8em 0 8px }
@@ -263,10 +263,22 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task.has-memo::before, .task.has-memo.checking::after { grid-area:1 / 1; justify-self:center }
 .task.has-memo.checking::after { position:static; margin:0 }
 .task-copy { display:flex; align-items:center; gap:1em; min-width:0 }
-.task-memo { grid-column:2 / -1; font-size:var(--fs-s); line-height:1.5; color:#737373; overflow-wrap:anywhere }
-@media (prefers-color-scheme:dark) {
-  .task-memo { color:#828282 }
-}
+.task-memo { grid-column:2 / -1; font-size:var(--fs-s); line-height:1.5; color:var(--muted); overflow-wrap:anywhere }
+.task-place { position:relative; grid-column:2 / -1; justify-self:start; display:inline-flex; align-items:center; gap:.3em; max-width:100%; padding:.2em 0; font-size:var(--fs-s); line-height:1.5; color:var(--ink-2); text-decoration:none }
+.task-place::after { content:""; position:absolute; inset:-2px -12px -10px -4px } /* 見た目はそのままで、指で押せる範囲を広げる */
+.task-place span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.task-place svg, .place svg { flex:none; width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+@media (hover:hover) { .task-place:hover span { text-decoration:underline } }
+.task.checking .task-place { opacity:.5 }
+/* 場所の入力: 名前か Google マップのリンク。左のピンで地図を開き、右の × で外す */
+.place-in { display:flex; align-items:center; gap:12px; background:var(--well); border:1px solid var(--line-2); border-radius:12px }
+.place-in:focus-within { border-color:var(--ink) }
+.place .place-in input { flex:1; min-width:0; min-height:42px; padding:0; border:0; outline:none; background:none; color:var(--ink); font:inherit; font-size:max(16px,var(--fs-s)); -webkit-user-select:text; user-select:text }
+.place .place-in button { flex:none; display:grid; place-items:center; width:42px; min-height:42px; padding:0; color:var(--muted); background:none; border:0; cursor:pointer }
+.place-map { flex:none; display:grid; place-items:center; width:44px; min-height:42px; color:var(--ink); background:var(--line); border-radius:11px 0 0 11px }
+.ie .place { margin:.625em -34px 0 0 } /* 右の端は「保存」とそろえる */
+.sheet .place-field { display:flex; flex-direction:column; gap:8px; font-size:.875em; line-height:1.5; font-weight:500; color:var(--ink-2) }
+.sheet .place-field .place { font-weight:400 }
 /* 担当（夫・妻）: 名前のすぐ右に小さな札。期限は右端に寄せる */
 .task-who { flex:none; margin-left:-.25em }
 .task-who .who-sq { display:block; transform:translateY(.06em) } /* 字の並びの中に置くと下がるので、行の真ん中にそろえる（行は align-items:center）。Noto Sans JP の字の見えている部分は行の真ん中より .06em ほど低いので、アイコンも同じだけ下げてそろえる */
@@ -314,7 +326,29 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 /* 落ちる先の欄: 見出しのピクトグラムと線を明るくする */
 .who-head.drop, .who-head.drop .who-sq { color:var(--ink) }
 .who-head.drop::after { background:var(--ink-2) }
-.plant-name { flex:1; min-width:0; overflow-wrap:anywhere }
+/* ボタンはアイコンだけの丸。期限や担当を選んであるときだけ、その中身を横に出す */
+.ie-tool span:empty { display:none }
+/* 名前を押して、その場で編集しているタスク（iOS のリマインダーと同じ形）: 名前・メモ・期限と担当のボタン、右上に詳細 */
+.task.editing { align-items:flex-start; cursor:auto; margin-inline:-.75em; padding:.625em .75em; background:var(--face); border-radius:.75em; box-shadow:inset 0 0 0 1px var(--line-2) }
+.task.child.editing { margin-left:1.25em }
+.task.editing::before { cursor:pointer; margin-top:.1875em }
+.ie { flex:1; min-width:0 }
+.ie textarea { display:block; width:100%; margin:0; padding:0; border:0; background:none; color:var(--ink); font:inherit; font-size:max(16px,1em); line-height:1.5; resize:none; overflow:hidden; outline:none; caret-color:var(--accent); -webkit-user-select:text; user-select:text }
+.ie textarea::placeholder { color:var(--muted); opacity:.75 }
+.ie .ie-memo { margin-top:.125em; color:var(--muted); font-size:max(16px,var(--fs-s)) }
+.ie-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:.625em }
+.ie-tool { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:44px; min-height:44px; padding:0 13px; font:inherit; font-size:max(14px,var(--fs-s)); color:var(--ink); background:var(--line); border:0; border-radius:999px; cursor:pointer }
+.ie-tool:focus-within { outline:2px solid var(--ink); outline-offset:2px }
+.ie-tool svg, .ie-info svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.ie-tool select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:16px; cursor:pointer }
+.ie-info { flex:none; display:grid; place-items:center; width:44px; height:44px; margin:-8px -10px 0 -.5em; padding:0; color:var(--ink); background:none; border:0; border-radius:999px; cursor:pointer }
+.ie-info svg { width:22px; height:22px }
+.ie-foot { display:flex; justify-content:flex-end; gap:8px; margin:.75em -34px 0 0 }
+.ie-foot button { min-height:44px; padding:0 18px; font:inherit; font-size:max(15px,var(--fs-s)); font-weight:500; color:var(--ink); background:none; border:0; border-radius:999px; cursor:pointer }
+.ie-foot .ie-save { color:var(--bg); background:var(--ink) }
+.ie-msg { margin:.5em 0 0; font-size:var(--fs-s); color:var(--over-ink) }
+body.inline-edit { cursor:pointer; -webkit-tap-highlight-color:transparent } /* iPhone では、押せるもの以外を押しても click が来ないので、編集中だけ全体を押せるものにする（外を押すと保存） */
+.plant-name { flex:1; min-width:0; overflow-wrap:anywhere; text-wrap:balance }
 /* 期限: ふだんは薄い字。今日なら warning、過ぎたら danger の Badge */
 .task-due, .plant-when { flex:none; font-size:var(--fs-s); color:var(--muted); white-space:nowrap; text-align:right }
 /* 期限は札の右端を列にそろえる */
@@ -375,7 +409,7 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .food-chart .grid { stroke:var(--line-2); stroke-width:1 }
 .food-chart .avg { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:6 4; fill:none }
 .food-chart text { fill:var(--muted); font-family:var(--font); font-size:var(--fs-s) }
-.food-chart text.val { fill:var(--ink); font-weight:600 }
+.food-chart text.val { fill:var(--ink); font-weight:600; stroke:var(--face); stroke-width:4px; stroke-linejoin:round; paint-order:stroke }
 .food-chart text.x { fill:var(--muted) }
 .food-chart text.x.today { fill:var(--ink); font-weight:600 }
 .food-chart .hit { fill:transparent; cursor:pointer }
@@ -385,10 +419,10 @@ body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { m
 .day-time { flex:none; min-width:4.25em; font-weight:500; color:var(--muted) }
 .day.now .day-time { color:var(--accent); font-weight:600 }
 .day-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-/* やったこと: 日ごとの見出し（.group）の下に、時刻・済みにしたもの・「戻す」。時刻の幅は今日の予定とそろえる */
-.done { display:flex; align-items:center; gap:1.25em; padding:.2em 0; line-height:1.5 }
+/* やったこと: 日ごとの見出し（.group）の下に、時刻・済みにしたもの・「戻す」。名前が欠けにくいよう、時刻の幅は字のぶんだけ */
+#done-list .done { display:flex; align-items:center; gap:.75em; padding:.2em 0; line-height:1.5 }
 .done.busy { opacity:.5 }
-.done-time { flex:none; min-width:4.25em; font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums }
+.done-time { flex:none; min-width:3em; font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums }
 .done-main { flex:1; min-width:0; display:flex; align-items:center; gap:.5em } /* 名前と、担当があればそのアイコン（タスクの行と同じ） */
 .done-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .done-main .task-who { margin-left:0 }
@@ -566,6 +600,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .plants .panel, .plants .p-list { overflow:visible }
   #v-cats { grid-template-areas:"due" "later" "food"; grid-template-columns:minmax(0,1fr); grid-template-rows:none }
   .food-chart { height:max(128px, 20vh) }
+  .food-chart text.val { stroke:var(--bg) }
+  .daily-options { background:var(--line) }
   #shop-list { columns:auto } /* 縦長の画面では1段で、あふれたらスクロール */
 }
 
@@ -772,7 +808,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     </div>
     <div id="edit-list" hidden></div>
     <label for="add-text">やること
-      <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例: おしりふきを買う">
+      <input type="text" id="add-text" maxlength="40" enterkeyhint="done" placeholder="例：おしりふきを買う">
     </label>
     <label for="add-who">担当
       <span class="who-select">
@@ -792,6 +828,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <label for="add-memo">条件メモ（任意）
       <input type="text" id="add-memo" maxlength="200" placeholder="例：書類が届いたら">
     </label>
+    <div class="place-field" id="add-place">場所（任意）</div>
     <fieldset id="care-fields" hidden disabled>
       <label for="care-name"><span id="care-label"></span><input id="care-name" maxlength="200" required></label>
       <label for="care-group">置き場所（任意）
@@ -1216,7 +1253,7 @@ function md(t){ var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate
 // ダッシュボードには担当別のやることの上に、買い物があるときだけリストを出す。
 // ファイルの「## 買い物」のタスクが買い物リスト、ほかの見出しのタスクはまとめてやること
 function renderTasks(now){
-  if (drag || settling) return; // 持ち上げているあいだは描き直さない（終えたら描き直す）
+  if (drag || settling || inline) return; // 持ち上げているあいだと、その場で編集しているあいだは描き直さない（終えたら描き直す）
   var list = $('#task-list'), slist = $('#shop-list'), homeShop = $('#home-shop-list');
   var laterList = $('#later-list'), lists = [list, laterList, slist, homeShop], keep = lists.map(function(l){ return l.scrollTop; });
   homeShop.textContent = '';
@@ -1313,20 +1350,28 @@ function renderTasks(now){
       // 欄の担当と違う人の子（担当なしの欄なら担当のある子）には、名前の右にピクトグラム（買い物には出さない）
       var who = par ? it.who : whoOf(it); // 親は、動かしてまだ書いていない担当も含めて見る
       if (sec != null && who && who !== sec) el.insertBefore(whoIcon(who, 'task-who'), el.firstChild.nextSibling);
-      if (it.memo){
+      if (it.memo || it.place){
         el.classList.add('has-memo');
         var copy = document.createElement('span'), memo = document.createElement('span');
-        copy.className = 'task-copy'; memo.className = 'task-memo'; memo.textContent = it.memo;
+        copy.className = 'task-copy'; memo.className = 'task-memo'; memo.textContent = it.memo || '';
         copy.appendChild(el.firstChild);
         if (el.firstChild && el.firstChild.classList.contains('task-who')) copy.appendChild(el.firstChild);
-        el.insertBefore(copy, el.firstChild); el.appendChild(memo);
+        el.insertBefore(copy, el.firstChild); if (it.memo) el.appendChild(memo);
+        if (it.place){
+          // 場所: 押すと Google マップを開く（編集や完了にはしない）
+          var a = document.createElement('a'), an = document.createElement('span');
+          a.className = 'task-place'; a.href = mapHref(it.place); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.draggable = false;
+          a.innerHTML = PIN_SVG; an.textContent = it.place.name; a.appendChild(an);
+          a.setAttribute('aria-label', it.place.name + '（Google マップを開く）');
+          el.appendChild(a);
+        }
       }
       el.setAttribute('data-key', key);
       if (it.due) el.setAttribute('data-due', it.due);
       el.tabIndex = 0;
       el.setAttribute('role', 'button');
       el.setAttribute('aria-label', (par ? par.text + 'の中の ' : '') + it.text + (it.memo ? '（条件 '+it.memo+'）' : '') + (who ? '（担当 ' + WHO_NAME[who] + '）' : '') + (dueSay && !p ? '（' + dueSay + '）' : '') +
-        (p ? '（完了にしています）' : kids ? '（押すと、中のタスクもまとめて完了）' : '（押すと完了）'));
+        (p ? '（完了にしています）' : '（名前を押すと編集、丸か決定キーで' + (kids ? '、中のタスクもまとめて完了）' : '完了）')));
     });
   }
 }
@@ -1440,6 +1485,7 @@ function commitTask(key){
     undo.set(function(){ restore(); doneGone[demoSha] = true; render(); });
     return;
   }
+  afterEdits(function(){
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
       headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'done', line:p.line, text:p.text, under:p.under }) })
     .then(function(res){
@@ -1455,6 +1501,7 @@ function commitTask(key){
       undo.set(j && j.undo ? function(){ postUndo('api/tasks', { action:'undone', lines:j.undo }, function(r){ if (r && r.tasks) tasks = r.tasks; }, showTaskMsg); } : null);
     }, function(e){
       undo.set(null); finish(e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした。もう一度押してください'); });
+  });
 }
 // 元に戻す: 完了・済みにしたらすぐ、画面の下に「元に戻す」を10秒出す（札にフォーカスやポインタがあるあいだは消さない）。
 // offerUndo の返す u に、書き込みが終わったら u.set(戻す関数) を渡す（戻せないときは null）。
@@ -1518,17 +1565,217 @@ function pressTask(key){ if (key) toggleTask(key); }
 ['#task-list', '#later-list', '#home-shop-list', '#shop-list'].forEach(function(sel){
   var box = $(sel);
   box.addEventListener('click', function(e){
-    if (Date.now() - dragEnded < 500) return; // ドラッグを終えたときの「押した」は、完了にしない
+    if (Date.now() - dragEnded < 500){ e.preventDefault(); return; } // ドラッグを終えたときの「押した」は、完了にしない（場所のリンクも開かない）
+    if (e.target.closest && e.target.closest('.task-place')) return; // 地図を開くだけ
     var li = e.target.closest && e.target.closest('.task');
-    if (li) pressTask(li.getAttribute('data-key'));
+    if (!li) return;
+    var key = li.getAttribute('data-key');
+    if (inline && inline.li === li){ if (tapCircle) pressTask(closeInline(true)); return; } // 編集中の丸は、保存してから完了にする
+    // 丸を押すと完了、名前などを押すとその場で編集。済みにしかけている行は、どこを押しても取り消し
+    if (tapCircle || li.classList.contains('checking')) pressTask(key); else openInline(box, key);
   });
   box.addEventListener('keydown', function(e){
     var li = e.target.closest && e.target.closest('.task');
+    if (inline && inline.li === li) return; // 編集中のキーは openInline で受ける
+    if (e.target.closest && e.target.closest('.task-place')) return;
     if (li && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); pressTask(li.getAttribute('data-key')); }
   });
   box.addEventListener('focusin', function(e){ var li = e.target.closest && e.target.closest('.task'); focusKey = li ? li.getAttribute('data-key') : ''; if (li) showRow(li); });
   box.addEventListener('focusout', function(){ setTimeout(function(){ var a = document.activeElement; if (!a || !a.closest || !a.closest('#task-list, #later-list, #home-shop-list, #shop-list')) focusKey = ''; }, 0); });
 });
+/* ---------- 場所（Google マップ） ---------- */
+// place = { name, url }。url は Google マップのリンク（なければ、名前で検索した地図を開く）
+var PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+function mapHref(p){ return p && p.url ? p.url : p && p.name ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.name) : 'https://www.google.com/maps'; }
+function samePlace(a, b){ return (a ? a.name + '\n' + a.url : '') === (b ? b.name + '\n' + b.url : ''); }
+function isMapUrl(s){
+  try { var u = new URL(s), maps = /^\/maps(\/|$)/.test(u.pathname), h = u.hostname;
+    return u.protocol === 'https:' && (h === 'maps.app.goo.gl' || (h === 'goo.gl' && maps) || /^maps\.google\.(com|co\.jp)$/.test(h) || (/^(www\.)?google\.(com|co\.jp)$/.test(h) && maps));
+  } catch(e){ return false; }
+}
+// 入力欄を box の中に作る。左のピンを押すと地図が開き（空なら Google マップ、入っていればその場所）、何か入ると右に × を出す。
+// リンクを貼ると、欄にはその場所の名前を調べて入れる（分かるまでは「地図」）。get() は place か null（地図でないリンクなら { bad:true }）
+function placeInput(box, changed){
+  var el = document.createElement('div'), url = '';
+  el.className = 'place';
+  el.innerHTML = '<div class="place-in"><a class="place-map" target="_blank" rel="noopener noreferrer">' + PIN_SVG + '</a><input type="text" autocomplete="off" enterkeyhint="done" aria-label="場所" placeholder="場所"><button type="button" class="place-clear" aria-label="場所を外す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
+  box.appendChild(el);
+  var input = el.querySelector('input'), clear = el.querySelector('.place-clear'), link = el.querySelector('a');
+  function draw(){
+    var name = input.value.trim();
+    clear.hidden = !(name || url);
+    link.href = mapHref({ name:name, url:url });
+    link.setAttribute('aria-label', name || url ? 'Google マップで開く' : 'Google マップで探す');
+  }
+  // リンクの場所の名前を調べて、欄に入れる（そのあいだに名前を入れたり外したりしていたら、そのまま）
+  function lookup(){
+    var at = url;
+    fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+        headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'place', url:at }) })
+      .then(function(res){ return res.ok ? res.json() : null; })
+      .then(function(j){ if (j && j.name && url === at && input.value === '地図'){ input.value = j.name; draw(); } })
+      .catch(function(){}); // 調べられなくても、リンクはそのまま使える
+  }
+  input.oninput = function(){
+    var m = /https?:\/\/\S+/.exec(input.value);
+    if (m && isMapUrl(m[0])){
+      url = m[0]; input.value = input.value.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
+      if (!input.value){ input.value = '地図'; lookup(); }
+    }
+    draw(); if (changed) changed();
+  };
+  clear.onclick = function(){ input.value = ''; url = ''; draw(); input.focus(); if (changed) changed(); };
+  return { el:el, input:input,
+    set:function(p){ url = p ? p.url : ''; input.value = p ? p.name || '地図' : ''; draw(); },
+    get:function(){
+      var name = input.value.replace(/\s+/g, ' ').trim();
+      if (/https?:\/\//.test(name)) return { bad:true, name:name, url:'' };
+      return name || url ? { name:name || '地図', url:url } : null;
+    } };
+}
+// 送る形: 名前のないリンクは name を空にして、サーバーに名前を調べてもらう
+function sendPlace(p){ return p ? { name:p.url && p.name === '地図' ? '' : p.name, url:p.url } : null; }
+
+/* ---------- タスクをその場で編集する（iOS のリマインダーと同じ） ---------- */
+// 名前を押すと、その行が入力欄になる。外を押すか改行（完了）で保存、Esc でやめる。親の付け替えなどは右上の「詳細」で。
+// 保存した内容はすぐ画面に出し、順に api/tasks へ送る。書けなかったら元に戻し、入れた内容で編集を開き直す。
+var inline = null, tapCircle = false, tapInside = false;
+var editQueue = [], editSending = false, editWaiters = [];
+// 押したのが丸か（名前の左の端より左か）。ほかの行の編集を閉じると行が作り直されるので、その前に確かめておく
+document.addEventListener('pointerdown', function(e){ tapInside = !!inline && inline.li.contains(e.target); }, true);
+document.addEventListener('click', function(e){
+  var li = e.target.closest && e.target.closest('.task'), name = li && li.querySelector('.task-text, .ie');
+  // キーボードや読み上げからの click（detail が 0）は位置がないので、丸ではないとみなす
+  tapCircle = !!name && !!e.detail && e.clientX < name.getBoundingClientRect().left - 4;
+  // 編集中の行の外を押したら保存する（中で押し始めて外で離した文字選びと、日付のカレンダーは除く）
+  if (inline && !tapInside && !inline.li.contains(e.target) && !calendar.contains(e.target)) closeInline(true);
+}, true);
+function openInline(box, key, draft){
+  if (inline || drag || settling) return;
+  // 動かしてまだ書いていない並びは、先に書く
+  if (isDemo){ tasks.items = viewItems(); moveOps = []; } else flushWho(false);
+  var it = taskByKey(key), li = box.querySelector('.task[data-key="' + cssEsc(key) + '"]');
+  if (!it || !li || pend[key]) return;
+  var parent = it.parent != null ? taskView.filter(function(x){ return x.line === it.parent; })[0] : null, shop = it.group === '買い物';
+  var v = draft || { text:it.text, memo:it.memo || '', due:it.due || '', who:it.who || '', place:it.place || null };
+  li.className = 'task editing' + (parent ? ' child' : '');
+  ['role', 'tabindex', 'aria-label'].forEach(function(a){ li.removeAttribute(a); });
+  li.innerHTML = '<div class="ie"><textarea class="ie-text" rows="1" maxlength="40" enterkeyhint="done" aria-label="名前"></textarea>' +
+    '<textarea class="ie-memo" rows="1" maxlength="200" enterkeyhint="done" aria-label="メモ" placeholder="メモを追加"></textarea>' +
+    '<div class="ie-tools"><input type="hidden" id="ie-due"><button type="button" class="ie-tool" id="ie-due-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span></span></button>' +
+    (shop ? '' : '<label class="ie-tool"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg><span></span><select id="ie-who" aria-label="担当"><option value="">ふたり</option><option value="妻">妻</option><option value="夫">夫</option></select></label>') +
+    '<button type="button" class="ie-tool" id="ie-place-btn" aria-label="場所">' + PIN_SVG + '</button></div><p class="ie-msg" role="alert" hidden></p><div class="ie-foot"><button type="button" class="ie-cancel">キャンセル</button><button type="button" class="ie-save">保存</button></div></div>' +
+    '<button type="button" class="ie-info" aria-label="詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>';
+  var text = li.querySelector('.ie-text'), memo = li.querySelector('.ie-memo'), due = $('#ie-due'), who = $('#ie-who');
+  text.value = v.text; memo.value = v.memo; due.value = v.due || ''; if (who) who.value = v.who || '';
+  var place = placeInput(li.querySelector('.ie'), function(){ if (inline) inline.say(''); }), placeBtn = $('#ie-place-btn');
+  li.querySelector('.ie').insertBefore(place.el, li.querySelector('.ie-msg'));
+  place.set(v.place); place.el.hidden = !v.place; placeBtn.hidden = !!v.place;
+  placeBtn.onclick = function(){ place.el.hidden = false; placeBtn.hidden = true; place.input.focus(); };
+  function labels(){
+    $('#ie-due-btn span').textContent = due.value ? md(ymdDay(due.value)) : '';
+    $('#ie-due-btn').setAttribute('aria-label', due.value ? '期限 ' + md(ymdDay(due.value)) : '期限');
+    if (who) who.previousElementSibling.textContent = who.value;
+  }
+  function grow(){ [text, memo].forEach(function(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }); }
+  inline = { li:li, box:box, key:key, it:it, parent:parent,
+    read:function(){ return { text:text.value.replace(/\s+/g, ' ').trim(), memo:memo.value.replace(/\s+/g, ' ').trim(), due:due.value || null, who:who ? who.value : it.who || '', place:place.get() }; },
+    say:function(m){ var el = li.querySelector('.ie-msg'); el.textContent = m; el.hidden = !m; } };
+  document.body.classList.add('inline-edit');
+  labels(); grow();
+  if (box.scrollHeight > box.clientHeight + 1) box.classList.add('scroll');
+  text.oninput = memo.oninput = function(){ grow(); inline.say(''); };
+  due.onpick = labels; if (who) who.onchange = labels;
+  $('#ie-due-btn').onclick = function(){ pickDate(due); };
+  // 閉じたあとに一覧の click まで届くと、同じ行の編集がまた開くので、ここで止める
+  li.querySelector('.ie-save').onclick = function(e){ e.stopPropagation(); closeInline(true); };
+  li.querySelector('.ie-cancel').onclick = function(e){ e.stopPropagation(); closeInline(false); };
+  li.querySelector('.ie-info').onclick = function(e){
+    e.stopPropagation();
+    var d = inline.read();
+    closeInline(false);
+    addFrom = box.closest('.panel').querySelector('.p-add'); editingCare = null;
+    openAdd(it, parent);
+    $('#add-text').value = d.text; $('#add-memo').value = d.memo; $('#add-who').value = d.who; $('#add-due').value = d.due || '';
+    if (d.place && d.place.bad){ addPlace.set(null); addPlace.input.value = d.place.name; } else addPlace.set(d.place);
+    syncDateButton($('#add-due'));
+  };
+  li.onkeydown = function(e){
+    if (e.isComposing || e.keyCode === 229) return; // 変換中の改行は、変換の確定
+    if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeInline(false); }
+    else if (e.key === 'Enter' && /^(TEXTAREA|INPUT)$/.test(e.target.tagName)){ e.preventDefault(); e.stopPropagation(); closeInline(true); }
+  };
+  text.focus(); text.setSelectionRange(text.value.length, text.value.length);
+  showRow(li);
+  if (draft && draft.msg) inline.say(draft.msg);
+}
+// 編集を閉じる。ok なら変わったところを保存する。返すのは、そのまま完了にできる行のキー（すぐ当てられなかったら ''）
+function closeInline(ok){
+  var c = inline, it = c.it, v = c.read(), key = c.key, e = null;
+  var w = / (夫|妻)$/.exec(v.text);
+  if (w && !v.who && it.group !== '買い物'){ v.who = w[1]; v.text = v.text.slice(0, w.index); }
+  if (ok && v.place && v.place.bad){ c.say(ADD_ERR.bad_place); return ''; }
+  // 名前を空にしたら、やめたとみなして元の名前に戻す
+  if (ok && v.text && (v.text !== it.text || v.memo !== (it.memo || '') || v.due !== (it.due || null) || v.who !== (it.who || '') || !samePlace(v.place, it.place))){
+    if (v.text !== it.text && taskView.some(function(x){ return x.text === v.text; })){ c.say(ADD_ERR.duplicate); return ''; }
+    e = { box:c.box, values:v, original:{ line:it.line, text:it.text, group:it.group, under:c.parent ? c.parent.text : '', who:it.who || '', due:it.due || null, memo:it.memo || '', place:it.place || null, later:!c.parent && !!it.later } };
+  }
+  inline = null; focusKey = '';
+  document.body.classList.remove('inline-edit');
+  if (e){
+    if (isDemo){ applyEdit(e); key = it.line + '\t' + v.text; }
+    else { editQueue.push(e); pumpEdits(); key = e.applied ? it.line + '\t' + v.text : ''; }
+  }
+  render();
+  return key;
+}
+function findEdited(o){
+  var all = (tasks && tasks.items) || [];
+  function up(x){ var q = x.parent != null && all.filter(function(y){ return y.line === x.parent; })[0]; return q ? q.text : ''; }
+  return all.filter(function(x){ return x.text === o.text && up(x) === o.under; })[0];
+}
+function applyEdit(e){
+  var x = findEdited(e.original), v = e.values;
+  if (x){ x.text = v.text; x.memo = v.memo; x.due = v.due; x.who = v.who || null; x.place = v.place; }
+  e.applied = true;
+}
+// 書き込みの返事や読み直しでタスクが置き換わったら、まだ書いていない編集を当て直す
+function reapplyEdits(){ editQueue.forEach(function(e){ if (e.applied) applyEdit(e); }); }
+// 編集がすべて書き終わってから f を呼ぶ（すぐ完了にしたときなど、名前が食い違わないように）
+function afterEdits(f){ if (editQueue.length) editWaiters.push(f); else f(); }
+function pumpEdits(){
+  if (editSending || !editQueue.length) return;
+  if (sentOps.length || moveOps.length){ flushWho(false); setTimeout(pumpEdits, 200); return; } // 並べ替えを先に書く
+  var e = editQueue[0], v = e.values, o = e.original;
+  editSending = true;
+  if (!e.applied) applyEdit(e);
+  render();
+  fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action:'edit', original:o, text:v.text, who:v.who, memo:v.memo, place:sendPlace(v.place), group:o.group, due:v.due, later:o.later, under:o.under }) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
+      return res.json().then(function(j){
+        if (j && j.tasks){ tasks = j.tasks; lastWrite = Date.now(); e.fresh = true; } // 読み直したタスクで置き換える
+        var code = j && j.error && j.error.code;
+        if (!res.ok) throw new Error(ADD_ERR[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした（' + res.status + '）');
+      });
+    })
+    .then(function(){ end(''); }, function(err){ end(err && err.message && !/fetch|network|load/i.test(err.message) ? err.message : '通信できませんでした。もう一度保存してください'); });
+  function end(msg){
+    editSending = false; editQueue.shift();
+    var x;
+    if (msg && !e.fresh && (x = findEdited({ text:v.text, under:o.under }))){ x.text = o.text; x.memo = o.memo; x.due = o.due; x.who = o.who || null; x.place = o.place; }
+    if (e.fresh) reapplyEdits();
+    render();
+    if (msg){
+      x = findEdited(o);
+      if (x && !inline && !drag && !settling && $('#add-box').hidden && e.box.offsetParent) openInline(e.box, taskKey(x), { text:v.text, memo:v.memo, due:v.due, who:v.who, place:v.place, msg:msg });
+      else showTaskMsg('「' + v.text + '」: ' + msg);
+    }
+    if (editQueue.length) return pumpEdits();
+    editWaiters.splice(0).forEach(function(f){ f(); });
+  }
+}
 // スクロールできるときに、フォーカスした行が欄の中に見えるようにする
 function showRow(li){
   var list = li.parentNode;
@@ -1595,7 +1842,7 @@ function viewItems(){
 // 買い物リストも、リストの中で並べ替えられる（担当や「いまやる」「これから」には移さない）
 ['.dash-lists', '#home-shop-list', '#shop-list'].forEach(function(sel){ $(sel).addEventListener('pointerdown', pressDown); });
 function pressDown(e){
-  if (drag || settling || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (drag || settling || inline || (e.pointerType === 'mouse' && e.button !== 0)) return;
   var li = e.target.closest && e.target.closest('.task');
   if (!li || !canDrag(taskByKey(li.getAttribute('data-key')))) return;
   clearPress();
@@ -1833,6 +2080,7 @@ function sameAsFile(){
 function flushWho(leaving){
   clearTimeout(whoTimer); whoTimer = null;
   if (!moveOps.length || isDemo || (sentOps.length && !leaving)) return;
+  if (editSending && !leaving){ whoTimer = setTimeout(function(){ flushWho(false); }, 500); return; } // 編集を書き終わってから
   var ops = moveOps;
   var changes = ops.map(function(o){ var c = { line:o.line, text:o.text, who:o.who, later:o.later }; if (o.before != null) c.before = o.before; if (o.after != null) c.after = o.after; if (o.under != null) c.under = o.under; if (o.from != null) c.from = o.from; return c; });
   var req = fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual', keepalive:!!leaving,
@@ -1864,7 +2112,7 @@ document.addEventListener('visibilitychange', function(){ if (document.visibilit
 // 通常のタスクは見出しの前の最後に、買い物は「## 買い物」の下に足す
 var adding = false;
 var ADD_ERR = { empty_text:'やることを入れてください', text_too_long:'40字までにしてください', bad_due:'期限の日付が正しくありません',
-  bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります',
+  bad_text:'記号（** や ` など）や日付は、やることの欄に入れないでください', duplicate:'同じタスクがもうあります', bad_place:'場所には、名前か Google マップのリンクを入れてください',
   group_not_found:'tasks.md に「## 買い物」の見出しがありません' };
 var addFrom = null;
 // 日付の保存形式はそのままに、期限と誕生日で同じカレンダーを使う。
@@ -1898,10 +2146,19 @@ function drawMonth(year, month){
     grid.appendChild(day);
   }
 }
+function pickDate(field){
+  dateField = field;
+  var d = field.value ? new Date(ymdDay(field.value)) : new Date();
+  $('#cal-title').textContent = field.id === 'care-last' ? '前回の記録' : '期限';
+  drawMonth(d.getFullYear(), d.getMonth());
+  calendar.showModal();
+  (calendar.querySelector('[aria-pressed=true]') || calendar.querySelector('[aria-current=date]') || calYear).focus();
+}
 function chooseDate(value){
   dateField.value = value;
   if (dateField.id === 'care-last') syncCareFields();
   syncDateButton(dateField);
+  if (dateField.onpick) dateField.onpick();
   calendar.close();
 }
 if (calendar.showModal){
@@ -1912,14 +2169,7 @@ if (calendar.showModal){
     button.setAttribute('aria-haspopup', 'dialog');
     button.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>';
     field.type = 'hidden'; label.htmlFor = button.id; label.appendChild(button);
-    button.onclick = function(){
-      dateField = field;
-      var d = field.value ? new Date(ymdDay(field.value)) : new Date();
-      $('#cal-title').textContent = field.id === 'care-last' ? '前回の記録' : '期限';
-      drawMonth(d.getFullYear(), d.getMonth());
-      calendar.showModal();
-      (calendar.querySelector('[aria-pressed=true]') || calendar.querySelector('[aria-current=date]') || calYear).focus();
-    };
+    button.onclick = function(){ pickDate(field); };
   });
   calYear.onchange = calMonth.onchange = function(){ drawMonth(+calYear.value, +calMonth.value); };
   $('#cal-prev').onclick = function(){ drawMonth(+calYear.value, +calMonth.value-1); };
@@ -1995,7 +2245,7 @@ taskMenu.onkeydown = function(e){
 };
 function showEditor(picking){
   $('#edit-list').hidden = !picking;
-  document.querySelectorAll('#add-form > label').forEach(function(el){ el.hidden = picking || !!editingCare; });
+  document.querySelectorAll('#add-form > label, #add-place').forEach(function(el){ el.hidden = picking || !!editingCare; });
   $('#care-fields').hidden = $('#care-fields').disabled = picking || !editingCare;
   $('#add-form .row').hidden = picking;
   $('#add-box').hidden = false;
@@ -2028,14 +2278,16 @@ $('#edit-list').onkeydown = function(e){
   var next = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling;
   if (next) next.focus();
 };
+var addPlace = placeInput($('#add-place'), function(){ $('#add-msg').textContent = ''; });
 function openAdd(it, parent){
   if (editingCare) return openCareEditor(editingCare, it);
-  editing = it ? { line:it.line, text:it.text, group:it.group, under:parent ? parent.text : '', who:it.who || '', due:it.due || null, memo:it.memo || '', later:!!it.later } : null;
+  editing = it ? { line:it.line, text:it.text, group:it.group, under:parent ? parent.text : '', who:it.who || '', due:it.due || null, memo:it.memo || '', place:it.place || null, later:!!it.later } : null;
   showEditor(false);
   $('#add-text').value = it ? it.text : '';
   $('#add-due').value = it && it.due || '';
   $('#add-who').value = it && it.who || '';
   $('#add-memo').value = it && it.memo || '';
+  addPlace.set(it && it.place || null);
   $('#add-submit').textContent = it ? '保存' : '追加';
   // 同じカードの字下げなしのタスクを親に選べる（買い物は選べない）。編集では、いまの親が選ばれた状態で開き、
   // 「なし」にすると親から外す。子を持つタスクは親を選べない（孫になるため）
@@ -2060,13 +2312,14 @@ $('#add-form').addEventListener('submit', function(e){
   if (editingCare) return saveCareEditor(editingCare);
   var later = addFrom === $('#later-add'), group = later || addFrom === $('#task-add') ? '' : '買い物';
   var text = $('#add-text').value.replace(/\s+/g, ' ').trim(), due = $('#add-due').value;
-  var who = $('#add-who').value, memo = $('#add-memo').value.trim();
+  var who = $('#add-who').value, memo = $('#add-memo').value.trim(), place = addPlace.get();
   var under = !$('#add-under-row').hidden ? $('#add-under').value : editing ? editing.under : '';
   var w = / (夫|妻)$/.exec(text);
   if (w && !who){ who = w[1]; text = text.slice(0, w.index); }
   var msg = $('#add-msg');
   if (!text){ msg.textContent = ADD_ERR.empty_text; return; }
-  if (editing && !isDemo && (sentOps.length || moveOps.length)){ msg.textContent = '並べ替えを保存中です。少し待ってから保存してください'; return; }
+  if (place && place.bad){ msg.textContent = ADD_ERR.bad_place; return; }
+  if (editing && !isDemo && (sentOps.length || moveOps.length || editQueue.length)){ msg.textContent = '前の変更を保存中です。少し待ってから保存してください'; return; }
   function done(err){
     adding = false; $('#add-submit').disabled = false; $('#add-submit').textContent = editing ? '保存' : '追加';
     if (err){ msg.textContent = err; render(); return; }
@@ -2079,7 +2332,7 @@ $('#add-form').addEventListener('submit', function(e){
     var target = editing && items.find(function(x){ return x.line === editing.line && x.text === editing.text; });
     if (editing && !target) return done(TASK_WRITE_ERR.conflict);
     if (items.some(function(x){ return x !== target && x.text === text; })) return done(ADD_ERR.duplicate);
-    var values = { text:text, who:who || null, due:due || null, memo:memo };
+    var values = { text:text, who:who || null, due:due || null, memo:memo, place:place };
     var par = under && items.find(function(x){ return x.parent == null && x.text === under; });
     if (target){
       Object.assign(target, values);
@@ -2105,7 +2358,7 @@ $('#add-form').addEventListener('submit', function(e){
     return done('');
   }
   fetch('api/tasks', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
-      headers:{ 'content-type':'application/json' }, body:JSON.stringify(Object.assign({ action:editing ? 'edit' : 'add', original:editing, text:text, who:who, memo:memo, group:group, due:due || null, later:under && !editing ? false : later }, editing ? { under:under } : under ? { under:under } : {})) })
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify(Object.assign({ action:editing ? 'edit' : 'add', original:editing, text:text, who:who, memo:memo, place:sendPlace(place), group:group, due:due || null, later:under && !editing ? false : later }, editing ? { under:under } : under ? { under:under } : {})) })
     .then(function(res){
       if (res.type === 'opaqueredirect') throw new Error('ログインし直してください（ページを再読み込み）');
       return res.json().then(function(j){
@@ -2327,7 +2580,7 @@ function renderFood(now){
     svg.appendChild(svgEl('text', { x:padL - fs * .4, y:y(v) + fs * .35, 'text-anchor':'end', style:'font-size:' + fs + 'px' }, String(v)));
   }
   var every = Math.max(1, Math.ceil(fs * 3.3 / slot)); // 「12/01」1つぶんの幅（字の大きさの約3倍）が入る間隔
-  var lastIdx = -1;
+  var lastIdx = -1, val = null;
   slots.forEach(function(s, i){ if (s.g != null) lastIdx = i; });
   slots.forEach(function(s, i){
     var cx = padL + slot * (i + .5);
@@ -2337,8 +2590,8 @@ function renderFood(now){
       svg.appendChild(svgEl('path', { 'class':'bar' + ((sel ? s === sel : i === lastIdx) ? ' lead' : ''),
         d:'M' + x0 + ' ' + yb + 'V' + (y0 + r) + 'Q' + x0 + ' ' + y0 + ' ' + (x0 + r) + ' ' + y0 + 'H' + (x0 + bw - r) + 'Q' + (x0 + bw) + ' ' + y0 + ' ' + (x0 + bw) + ' ' + (y0 + r) + 'V' + yb + 'Z' }));
     }
-    // いちばん新しい記録の量（選んだ日があればその日）だけを棒の上に
-    if (s.g != null && (sel ? s === sel : i === lastIdx)) svg.appendChild(svgEl('text', { 'class':'val', x:cx, y:y(s.g) - fs * .45, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, s.g + 'g'));
+    // いちばん新しい記録の量（選んだ日があればその日）だけを棒の上に。平均の点線と重なるなら、線の上へ逃がす
+    if (s.g != null && (sel ? s === sel : i === lastIdx)) val = svgEl('text', { 'class':'val', x:cx, y:(y(s.g) > y(avg) && y(s.g) - y(avg) < fs * 1.6 ? y(avg) : y(s.g)) - fs * .45, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, s.g + 'g');
     // 日付はすべて 12/01 の形。入りきらない幅なら、今日から数えて何日かおきに出す
     if ((FOOD_DAYS - 1 - i) % every === 0) svg.appendChild(svgEl('text',{ 'class':'x' + (i === FOOD_DAYS - 1 ? ' today' : ''), x:cx, y:H - fs * .4, 'text-anchor':'middle', style:'font-size:' + fs + 'px' }, mmdd(s.t)));
     var hit = svgEl('rect', { 'class':'hit', x:cx - slot / 2, y:padT, width:slot, height:ph + padB, 'data-date':s.date });
@@ -2348,6 +2601,7 @@ function renderFood(now){
   // 平均の点線（棒の上に重ね、右端に名前と数）
   svg.appendChild(svgEl('line', { 'class':'avg', x1:padL, x2:W - padR, y1:y(avg), y2:y(avg) }));
   svg.appendChild(svgEl('text', { x:W - padR + fs * .4, y:y(avg) + fs * .35, style:'font-size:' + fs + 'px' }, '平均 ' + Math.round(avg) + 'g'));
+  if (val) svg.appendChild(val);
   box.appendChild(svg);
   // 読み上げ用の表
   var tb = document.createElement('table'); tb.className = 'sr-only';
@@ -2925,7 +3179,7 @@ function poll(){
         dailyRows = j.daily || [];
         // 読み始めたあとに書き込んでいたら、その返事のほうが新しいので、タスク・植物・猫は置き換えない
         if (started >= lastWrite){
-          tasks = j.tasks || null;
+          tasks = j.tasks || null; reapplyEdits();
           care.plants.data = j.plants || null;
           care.cats.data = j.cats || null;
         }
@@ -3032,7 +3286,7 @@ function demoTasks(){
     { text:'1か月健診の問診票を書く', due:ymd(5), group:'手続き', who:'妻' },
     { text:'内祝いのリストを作る', due:null, group:'家', who:'妻', kids:[{ text:'住所を集める' }, { text:'品物を選ぶ', who:'夫' }] },
     { text:'おむつ用のごみ袋を補充', due:ymd(0), group:'家', who:'夫' },
-    { text:'保育園の書類を登録', memo:'出生届を提出', later:true, due:null, group:'手続き' },
+    { text:'保育園の書類を登録', memo:'出生届を提出', place:{ name:'市役所', url:'' }, later:true, due:null, group:'手続き' },
     { text:'おむつ（新生児用）', due:null, group:'買い物' },
     { text:'粉ミルク（大缶）', due:null, group:'買い物' },
     { text:'牛乳', due:null, group:'買い物' }
@@ -3097,7 +3351,7 @@ function demoWeather(){
 
 /* ---------- キー操作 ---------- */
 document.addEventListener('keydown', function(e){
-  if (calendar.open || taskMenu.open) return;
+  if (calendar.open || taskMenu.open || inline) return;
   if (drag){ if (e.key === 'Escape') endDrag(false); e.preventDefault(); return; }
   if (!$('#add-box').hidden){ if (e.key === 'Escape') closeAdd(); return; }
   // 1時間ごとの天気にフォーカスがあるときは、左右でスクロールする

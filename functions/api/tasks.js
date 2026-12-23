@@ -26,6 +26,8 @@
 //    from があれば、動かすのはその親（名前）の子。under があれば別の親の子へ（同じ親なら子の中の並べ替え）、
 //    なければ字下げを外してふつうのタスクにし（担当は who、分類は later）、before / after の場所か、元の親のすぐ後ろへ置く。
 //    追加でも under を渡すと、その親の子の最後に「  - [ ] 名前」を足す。
+//    追加と編集では place: { name, url } で場所を付けられる（url は Google マップのリンクだけ。どちらかだけでもよい。null なら外す）。
+//    行には「 📍 [名前](リンク)」か「 📍 名前」と、⏳ のメモの前に書く。リンクだけなら、リンク先から場所の名前を調べて付ける。
 // 4. 完了を戻す: { "action": "undone", "lines": [{ "line": 12, "raw": "- [x] 出生届を出す" }, ...] }
 //    「完了にする」が返した undo をそのまま送る。行の中身が同じ「- [x]」の行を「- [ ]」に戻す。
 //    行がずれていたら、同じ中身の行のうち元の行にいちばん近いものを使う。見つからなければ conflict。
@@ -37,7 +39,7 @@
 // 使う環境変数は /api/data と同じ（TASKS_GITHUB_*）。TASKS_GITHUB_TOKEN には、対象のリポジトリの
 // Contents を「Read and write」にしたトークンが必要。
 
-import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, splitTaskMemo, taskParts, LATER_PREFIX, rememberTasks, forgetHistory } from './data.js';
+import { verifyAccess, tasksConfig, githubErrorCode, parseTasks, splitLines, splitTaskMemo, taskParts, mapUrl, placeText, LATER_PREFIX, rememberTasks, forgetHistory } from './data.js';
 
 const TASK_LINE = /^(\s*[-*+]\s+\[) (\]\s+.*)$/;
 const ANY_TASK = /^\s*[-*+]\s+\[[ xX]\]\s+/;
@@ -59,6 +61,11 @@ export async function onRequestPost({ request, env }) {
   if (cfg.error) return json(cfg, 503);
 
   const body = await request.json().catch(() => null);
+  // 場所のリンクを貼ったとき: 名前を調べて返すだけ（ファイルは書き換えない）
+  if (body && body.action === 'place') {
+    if (typeof body.url !== 'string' || !mapUrl(body.url)) return json({ error: { code: 'bad_place' } }, 400);
+    return json({ name: await placeName(body.url) }, 200);
+  }
   let change;
   if (body && body.action === 'done') {
     if (!Number.isInteger(body.line) || body.line < 0 || typeof body.text !== 'string' || (body.under != null && typeof body.under !== 'string')) return json({ error: { code: 'bad_request' } }, 400);
@@ -87,11 +94,14 @@ export async function onRequestPost({ request, env }) {
     if (!old || !Number.isInteger(old.line) || typeof old.text !== 'string' || typeof old.under !== 'string' ||
         typeof body.memo !== 'string' || !['', '夫', '妻'].includes(body.who)) return json({ error: { code: 'bad_request' } }, 400);
     if (body.under != null && typeof body.under !== 'string') return json({ error: { code: 'bad_request' } }, 400);
+    await fillPlaceName(body);
     const edit = checkAdd(body);
     if (edit.error) return json(edit, 400);
+    if (body.place === undefined) delete edit.place; // 場所を知らない前の画面からの編集では、場所をそのまま残す
     change = editTask(old, edit, body.under);
   } else if (body && body.action === 'add') {
     if (body.under != null && (typeof body.under !== 'string' || body.group)) return json({ error: { code: 'bad_request' } }, 400);
+    await fillPlaceName(body);
     const add = checkAdd(body.under ? { ...body, later: false } : body);
     if (add.error) return json(add, 400);
     change = addTask(body.under ? { ...add, under: body.under } : add);
@@ -440,14 +450,51 @@ export function checkAdd(body) {
   if (body.who != null && !['', '夫', '妻'].includes(body.who)) return { error: { code: 'bad_request' } };
   if (body.memo != null && (typeof body.memo !== 'string' || /[\r\n]/.test(body.memo) || body.memo.length > 200)) return { error: { code: 'bad_memo' } };
   const memo = (body.memo || '').trim();
+  const place = checkPlace(body.place);
+  if (place && place.error) return place;
   const line = '- [ ] ' + (body.later ? LATER_PREFIX : '') + text + (body.who ? ' ' + body.who : '') +
-    (due ? ' 📅 ' + due : '') + (memo ? ' ⏳ ' + memo : '');
+    (due ? ' 📅 ' + due : '') + (place ? ' 📍 ' + placeText(place) : '') + (memo ? ' ⏳ ' + memo : '');
   // 足した行をボードが読むと同じ文字・同じ期限になるか（記号や日付が入っていると変わる）
   // 末尾の「 夫」「 妻」は担当として読まれるので、名前＋担当で比べる
   const back = parseTasks((group ? '## ' + group + '\n' : '') + line).items[0];
   if (!back || back.text + (back.who ? ' ' + back.who : '') !== text + (body.who ? ' ' + body.who : '') ||
-      back.due !== due || (back.memo || '') !== memo) return { error: { code: 'bad_text' } };
-  return { text, name: back.text, group, due, line, memo, who: back.who };
+      back.due !== due || (back.memo || '') !== memo || !samePlace(back.place, place)) return { error: { code: 'bad_text' } };
+  return { text, name: back.text, group, due, line, memo, place, who: back.who };
+}
+function samePlace(a, b) { return (a ? placeText(a) : '') === (b ? placeText(b) : ''); }
+// 送られてきた場所を確かめて { name, url } に整える（ないなら null）
+function checkPlace(p) {
+  if (p == null) return null;
+  const bad = { error: { code: 'bad_place' } };
+  if (typeof p !== 'object' || typeof p.name !== 'string' || typeof p.url !== 'string') return bad;
+  const url = p.url ? mapUrl(p.url) : '';
+  if (url === null) return bad;
+  // 行の区切りやリンクの形を壊す文字は外す
+  const name = [...p.name.replace(/[\u0000-\u001f\u007f\[\]📍⏳*`_~]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 60).join('').trim();
+  return name || url ? { name: name || '地図', url } : null;
+}
+// リンクだけのときは、場所の名前を付ける。調べられなければ「地図」のまま
+async function fillPlaceName(body) {
+  const p = body.place;
+  if (p && typeof p.url === 'string' && p.url && !(typeof p.name === 'string' && p.name.trim())) body.place = { url: p.url, name: await placeName(p.url) };
+}
+// Google マップのリンクから場所の名前を読む。短いリンクは転送先の URL を見る（転送先も Google マップのものだけ）
+export async function placeName(link) {
+  let url = mapUrl(link);
+  for (let hop = 0; url && hop < 4; hop++) {
+    const u = new URL(url), m = /^\/maps\/(?:place|search)\/([^/@]+)/.exec(u.pathname);
+    let name = '';
+    try { name = m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : u.searchParams.get('q') || u.searchParams.get('query') || ''; } catch (e) {}
+    name = name.trim();
+    name = name.split(/[,、]?\s*(?:日本[,、]\s*)?〒/)[0].trim() || name; // 「名前, 〒000-0000 住所」なら名前だけ
+    if (name) return /^[-+\d.,\s°'"NSEW]+$/.test(name) ? '' : name; // 緯度・経度だけなら名前とみなさない
+    try {
+      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(4000) });
+      const to = res.headers.get('location');
+      url = to ? mapUrl(new URL(to, url).href) : null;
+    } catch (e) { return ''; }
+  }
+  return '';
 }
 
 // 編集開始後に別の端末が変更した行は上書きしない。子の字下げと分類は元の行に従う。
@@ -457,12 +504,14 @@ export function editTask(old, edit, under) {
     const it = findItem(before, old.line, old.text, old.under);
     const conflict = { error: { code: 'conflict' } };
     if (!it || it.group !== old.group || it.due !== old.due || (it.who || '') !== old.who ||
-        (it.memo || '') !== old.memo || !!it.later !== old.later) return conflict;
+        (it.memo || '') !== old.memo || !!it.later !== old.later || (old.place !== undefined && !samePlace(it.place, old.place))) return conflict;
     if (it.text !== edit.name && before.items.some(x => x.text === edit.name)) return { error: { code: 'duplicate' } };
     const line = lines[it.line], prefix = ANY_TASK.exec(line)?.[0];
     if (!prefix) return conflict;
     const original = splitTaskMemo(line.slice(prefix.length + (it.later ? LATER_PREFIX.length : 0)));
-    const suffix = edit.memo === (it.memo || '') ? original.suffix : splitTaskMemo(edit.line).suffix;
+    const place = edit.place === undefined ? it.place : edit.place;
+    const suffix = edit.memo === (it.memo || '') && samePlace(place, it.place) ? original.suffix :
+      (place ? ' 📍 ' + placeText(place) : '') + (edit.memo ? ' ⏳ ' + edit.memo : '');
     let body = original.body;
     if (it.text !== edit.name || it.who !== edit.who || it.due !== edit.due) {
       const rawName = body.replace(DUE_IN, ' ').replace(WHO_END, '').trim();
@@ -476,7 +525,7 @@ export function editTask(old, edit, under) {
     copy[it.line] = next;
     const back = parseTasks(copy.join('\n')).items.find(x => x.line === it.line);
     if (!back || back.text !== edit.name || back.who !== edit.who || back.due !== edit.due ||
-        (back.memo || '') !== edit.memo || back.parent !== it.parent || back.later !== it.later) return conflict;
+        (back.memo || '') !== edit.memo || !samePlace(back.place, place) || back.parent !== it.parent || back.later !== it.later) return conflict;
     lines[it.line] = next;
     if (reparent) {
       const r = moveUnder(lines, it.line, under);

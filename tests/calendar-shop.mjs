@@ -86,3 +86,39 @@ test('子をドラッグで動かす（別の親へ・子の中で並べ替え�
   assert.ok(!r.error, JSON.stringify(r));
   assert.deepEqual(l.slice(0, 4), ['- [ ] 申し込み', '  - [ ] 証明書 夫', '- [ ] 印鑑', '- [ ] 洗濯']);
 });
+
+test('場所（📍）を読み書きする', async (t) => {
+  const { editTask, checkAdd, placeName } = await import('../functions/api/tasks.js');
+  const { mapUrl } = await import('../functions/api/data.js');
+  const one = (x) => parseTasks(x).items[0];
+  const url = 'https://www.google.com/maps/place/A/data=!3d2024-01-01%28x%29';
+  assert.deepEqual(one('- [ ] 健診 夫 📅 2027-01-20 📍 [駅前](' + url + ') ⏳ 手帳 📍 x'),
+    { text: '健診', due: '2027-01-20', group: '', line: 0, who: '夫', memo: '手帳 📍 x', place: { name: '駅前', url }, sub: [] });
+  assert.deepEqual(one('- [ ] 健診 📍 駅前').place, { name: '駅前', url: '' });
+  assert.equal(one('- [ ] 健診 📍 [罠](https://evil.example/)').place.url, '');
+  for (const bad of ['javascript:alert(1)', 'http://maps.app.goo.gl/x', 'https://maps.app.goo.gl.evil.example/x', 'https://www.google.com/url?q=x', 'https://a@maps.app.goo.gl/x']) assert.equal(mapUrl(bad), null);
+  assert.equal(mapUrl('https://www.google.com/maps/place/(A)'), 'https://www.google.com/maps/place/%28A%29');
+
+  // 編集: 付ける・残す（場所を知らない画面）・外す・ほかで変わっていたら conflict
+  const old = { line: 0, text: '健診', group: '', under: '', who: '', due: null, memo: '手帳', later: false };
+  const run = (src, o, body, keep) => { const l = [src], e = checkAdd({ text: '健診', who: '', memo: '手帳', ...body }); if (keep) delete e.place; const r = editTask(o, e)(l, parseTasks(src)); return r.error ? r.error.code : l[0]; };
+  assert.equal(run('- [ ] 健診 ⏳ 手帳', { ...old, place: null }, { place: { name: '駅前', url } }), '- [ ] 健診 📍 [駅前](' + url + ') ⏳ 手帳');
+  assert.equal(run('- [ ] 健診 📍 駅前 ⏳ 手帳', old, { memo: 'カード' }, true), '- [ ] 健診 📍 駅前 ⏳ カード');
+  assert.equal(run('- [ ] 健診 📍 駅前 ⏳ 手帳', { ...old, place: { name: '駅前', url: '' } }, { place: null }), '- [ ] 健診 ⏳ 手帳');
+  assert.equal(run('- [ ] 健診 📍 駅裏 ⏳ 手帳', { ...old, place: { name: '駅前', url: '' } }, { place: null }), 'conflict');
+  assert.equal(checkAdd({ text: 'a', place: { name: '', url: 'https://evil.example/' } }).error.code, 'bad_place');
+  // 担当を変えても、場所は残る
+  const l = ['- [ ] 健診 📍 駅前'];
+  assert.ok(!setWhoMany([{ line: 0, text: '健診', who: '妻' }])(l).error);
+  assert.equal(l[0], '- [ ] 健診 妻 📍 駅前');
+
+  // 短いリンクから名前を調べる。Google マップ以外へは転送を追わない
+  const seen = [];
+  let to = 'https://www.google.com/maps/place/%E9%A7%85%E5%89%8D+%E5%8C%BB%E9%99%A2/@35,135';
+  t.mock.method(globalThis, 'fetch', async (u) => { seen.push(u); return new Response(null, { status: 302, headers: { location: to } }); });
+  assert.equal(await placeName('https://maps.app.goo.gl/abc'), '駅前 医院');
+  assert.equal(await placeName('https://www.google.com/maps?q=' + encodeURIComponent('駅前医院, 〒100-0001 東京都')), '駅前医院');
+  to = 'https://evil.example/maps/place/x';
+  assert.equal(await placeName('https://maps.app.goo.gl/abc'), '');
+  assert.deepEqual(seen, ['https://maps.app.goo.gl/abc', 'https://maps.app.goo.gl/abc']);
+});

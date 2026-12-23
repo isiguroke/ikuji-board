@@ -499,6 +499,7 @@ export function parseTasks(text) {
     // line はファイルの何行目か（0から）。ボードから完了にするとき、どの行かを確かめるのに使う
     const it = { text: p.text, due: p.due, group, line: i, who: p.who };
     if (p.memo) it.memo = p.memo;
+    if (p.place) it.place = p.place;
     if (later) it.later = true;
     if (child) it.parent = top.item.line;
     else { it.sub = []; top.item = it; }
@@ -510,10 +511,32 @@ export function parseTasks(text) {
 const TASK_INDENT = /^(?: {2,}|\t)/;
 export const LATER_PREFIX = '🔜 ';
 // 書き戻し用に、区切りと空白を含む元の文字列を残す。
+// suffix は「 📍 場所」と「 ⏳ 条件メモ」（この順。どちらも省略できる）。メモの中の 📍 は場所として読まない
 export function splitTaskMemo(body) {
-  const at = body.indexOf(' ⏳ ');
-  return at < 0 ? { body, suffix: '' } : { body: body.slice(0, at), suffix: body.slice(at) };
+  const m = body.indexOf(' ⏳ '), head = m < 0 ? body : body.slice(0, m), p = head.indexOf(' 📍 ');
+  const at = p >= 0 ? p : m;
+  return { body: at < 0 ? body : body.slice(0, at), suffix: at < 0 ? '' : body.slice(at),
+    place: p < 0 ? '' : head.slice(p + ' 📍 '.length).trim(), memo: m < 0 ? '' : body.slice(m + ' ⏳ '.length).trim() };
 }
+// Google マップのリンクだけを受け付ける（それ以外なら null）。Markdown のリンクに入れられる形にして返す
+export function mapUrl(s) {
+  let u;
+  try { u = new URL(s); } catch (e) { return null; }
+  if (u.protocol !== 'https:' || u.username || u.port) return null;
+  const h = u.hostname, maps = /^\/maps(\/|$)/.test(u.pathname);
+  const ok = h === 'maps.app.goo.gl' || (h === 'goo.gl' && maps) || /^maps\.google\.(com|co\.jp)$/.test(h) || (/^(www\.)?google\.(com|co\.jp)$/.test(h) && maps);
+  const href = u.href.replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return ok && href.length <= 1500 ? href : null;
+}
+// 📍 の中身 → { name, url }。「[名前](リンク)」・リンクだけ・名前だけのどれでもよい。空なら null
+export function parsePlace(s) {
+  if (!s) return null;
+  const m = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(s);
+  const url = mapUrl(m ? m[2] : s);
+  const name = plain(m ? m[1] : url ? '' : s);
+  return name || url ? { name: name || '地図', url: url || '' } : null;
+}
+export function placeText(p) { return p.url ? '[' + p.name + '](' + p.url + ')' : p.name; }
 
 // メモ内の日付や「夫」「妻」は、期限や担当として読まない。
 export function taskParts(body) {
@@ -525,7 +548,7 @@ export function taskParts(body) {
   let who = null;
   const w = / (夫|妻)[ \t]*$/.exec(body);
   if (w) { who = w[1]; body = body.slice(0, w.index); }
-  return { text: plain(body), due, who, memo: parts.suffix.slice(' ⏳ '.length).trim() };
+  return { text: plain(body), due, who, memo: parts.memo, place: parsePlace(parts.place) };
 }
 
 export function splitLines(text) { return text.split(/\r\n|\n|\r/); }
