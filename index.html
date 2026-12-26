@@ -896,6 +896,23 @@ function ageDays(s, d){
   var n = Math.round((today - birth) / 86400000) + 1;
   return n >= 1 ? n : 0;
 }
+// ミルク1回の量の目安（明治ほほえみの月齢別の表。ミルクだけで育てる場合の量）。[何か月になるまで, 量]
+// https://www.meiji.co.jp/baby/hohoemi/mixed-feeding/
+var MILK_GUIDE = [[1, '80〜120ml'], [2, '120〜160ml'], [3, '120〜160ml'], [5, '200ml']];
+// 生後半月までは産院の指示を優先し、離乳食が始まる5か月からは数値を出さない。誕生日が未設定・未来なら空
+function milkGuide(s, d){
+  var n = ageDays(s, d);
+  if (!n) return [];
+  if (n <= 15) return ['1回の目安 産院の指示どおり'];
+  var b = s.split('-').map(Number), today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  for (var i = 0; i < MILK_GUIDE.length; i++){
+    // 同じ日がない月（31日生まれなど）は、その月の末日に月齢が上がる
+    var last = new Date(b[0], b[1] - 1 + MILK_GUIDE[i][0] + 1, 0).getDate();
+    var until = new Date(b[0], b[1] - 1 + MILK_GUIDE[i][0], Math.min(b[2], last));
+    if (today < until) return ['1回の目安 ' + MILK_GUIDE[i][1], '（ミルクのみの場合）'];
+  }
+  return [];
+}
 
 /* ---------- 表示用 ---------- */
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
@@ -3039,8 +3056,9 @@ function render(){
       sub: nextText });
   }
 
-  if (v.feed) timer('feed', 'ミルク', v.feed);
-  else setCard('feed', { title:'ミルク', sub:none, total:tot.feed });
+  var guide = milkGuide(birthday(), d);
+  if (v.feed){ v.feed.note = v.feed.note.concat(guide); timer('feed', 'ミルク', v.feed); }
+  else setCard('feed', { title:'ミルク', sub:none, note:guide, total:tot.feed });
   if (v.sleep) timer('sleep', v.sleep.asleep ? 'ねんね中' : 'おきた', v.sleep, v.sleep.asleep ? '起きる' : 'ねんね');
   else setCard('sleep', { title:'ねんね', sub:none, total:tot.sleep });
   if (v.diaper) timer('diaper', 'おむつ', v.diaper);
