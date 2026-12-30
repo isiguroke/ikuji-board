@@ -46,7 +46,8 @@ body { line-break:strict; font-kerning:normal }
 .screen { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); grid-auto-rows:auto; /* 3行目（知らせ）は出ているときだけ */ row-gap:var(--gap);
   padding:calc(var(--pad) * .875 + env(safe-area-inset-top,0px)) calc(var(--pad) * 1.25 + env(safe-area-inset-right,0px)) calc(var(--pad) * .875 + env(safe-area-inset-bottom,0px)) calc(var(--pad) * 1.25 + env(safe-area-inset-left,0px));
   transition:transform 1s ease }
-@media (prefers-color-scheme: dark) {
+</style>
+<style id="dark-theme" media="(prefers-color-scheme: dark)">
   :root {
     color-scheme:dark;
     --bg:#151515; --face:#1c1c1c; /* --background・--card */
@@ -61,7 +62,17 @@ body { line-break:strict; font-kerning:normal }
     --toast:#383838; --toast-ink:#f2f2f2; --toast-ink-2:#c8c8c8; /* 元に戻すの札 */
   }
   .task.checking::after, .plant.checking::after { filter:brightness(0.08235) /* #fff → #151515 */ }
+</style>
+<script>
+var isAquos = navigator.userAgent.indexOf("AquosFamilyBoard/") >= 0;
+if (isAquos) {
+  // テレビはスクリーンセーバーでもアプリでも常にダーク。
+  document.getElementById("dark-theme").media = "all";
+  document.querySelector("meta[name=\"color-scheme\"]").content = "dark";
+  document.querySelector("meta[name=\"theme-color\"]").media = "all";
 }
+</script>
+<style>
 /* 見出しの行: 時計（左）・タブ（まんなか）・日付（右） */
 header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1em; font-size:var(--fs); color:var(--muted) }
 .clock { margin-left:calc(var(--inset) - .06em) } /* 数字の字の左の空き（.06em）の分だけ戻して、字の端をカードの中の字にそろえる */
@@ -1243,7 +1254,6 @@ function setCard(id, o){
 // 残りの割合: 前回 + いつもの間隔 までの残り ÷ いつもの間隔
 function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval - now) / interval)); }
 
-var isAquos = navigator.userAgent.indexOf("AquosFamilyBoard/") >= 0;
 if (isAquos){
   document.getElementById('refresh').hidden = true;
   // リモコンの上下移動も表示順になるよう、カード自体を移動する。
