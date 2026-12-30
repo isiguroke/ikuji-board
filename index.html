@@ -248,6 +248,17 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
   #v-dash.aquos:has(.p-home-shop[hidden]) {
     grid-template-areas:"agenda tasks" "weather weather" "later later" "done done";
   }
+  /* 予定・いまやるが空のカードは隠し、残ったカードで段を詰める */
+  #v-dash.aquos .tv-empty { display:none }
+  #v-dash.aquos:has(.p-agenda.tv-empty) { grid-template-areas:"tasks tasks" "weather weather" "later shopping" "done done" }
+  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-home-shop[hidden]) { grid-template-areas:"tasks tasks" "weather weather" "later later" "done done" }
+  #v-dash.aquos:has(.p-tasks.tv-empty) { grid-template-areas:"agenda agenda" "weather weather" "later shopping" "done done" }
+  #v-dash.aquos:has(.p-tasks.tv-empty):has(.p-home-shop[hidden]) { grid-template-areas:"agenda agenda" "weather weather" "later later" "done done" }
+  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) {
+    grid-template-areas:"weather weather" "later shopping" "done done";
+    grid-template-rows:max-content var(--later-row) max-content;
+  }
+  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty):has(.p-home-shop[hidden]) { grid-template-areas:"weather weather" "later later" "done done" }
   #v-dash.aquos .p-tasks { grid-area:tasks }
   #v-dash.aquos .p-done { grid-area:done }
   #v-dash.aquos :is(.p-agenda,.p-tasks):not(.folded) {
@@ -1340,6 +1351,7 @@ function renderTasks(now){
   homeShop.textContent = '';
   homeShop.parentNode.hidden = true;
   list.textContent = laterList.textContent = slist.textContent = '';
+  list.closest('.panel').classList.remove('tv-empty');
   function message(cls, t){ addLi(list, cls, t); addLi(laterList, cls, t); addLi(slist, cls, t); }
   if (taskMsg) message('task-msg', taskMsg);
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
@@ -1409,6 +1421,8 @@ function renderTasks(now){
     });
   }
   drawCard(list, nowItems);
+  // テレビはいまやるがなければカードごと隠す（お知らせが出ているときは残す）
+  if (isAquos && !nowItems.length && !taskMsg) list.closest('.panel').classList.add('tv-empty');
   drawCard(laterList, later);
   // 毎分の描き直しで、リモコンで選んでいたタスクから選択が外れないようにする
   done();
@@ -2870,12 +2884,14 @@ function demoDoneLog(){
 function renderDay(now){
   var list = $('#day-list');
   keepTop(list); list.textContent = '';
+  list.closest('.panel').classList.remove('tv-empty');
   var why = unavailable(cal, 'CALENDAR_ICS_URL');
   if (why){ addLi(list, 'msg-line', why); return; }
   if (cal.error){ addLi(list, 'msg-line', '予定を読み込めません'); return; }
   var tomorrow = dayStart(dayStart(now) + 36 * HOUR);
   var evs = (cal.events || []).filter(function(e){ return Math.max(e.end, e.start + 1) > now && e.start < tomorrow; });
-  if (!evs.length){ addLi(list, 'msg-line', 'これからの予定はありません'); return; }
+  // テレビは予定がなければカードごと隠す
+  if (!evs.length){ list.closest('.panel').classList.toggle('tv-empty', isAquos); addLi(list, 'msg-line', 'これからの予定はありません'); return; }
   evs.forEach(function(e){
     var started = !e.allDay && e.start <= now;
     addLi(list, 'day' + (started ? ' now' : ''), [['day-time', e.allDay ? '終日' : started ? '〜' + hm(e.end) : hm(e.start)], ['day-title', e.title]]);
