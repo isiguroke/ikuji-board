@@ -205,21 +205,24 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .card.over .big, .card.over .sub { color:var(--over-ink) }
 
 /* 横長画面は各段を最大2枚にする */
-.dash { font-size:var(--fs); grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"tasks tasks" "agenda weather" "shopping done"; gap:var(--gap) }
+.dash { font-size:var(--fs); grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"agenda weather" "tasks tasks" "shopping done"; gap:var(--gap) }
 .dash-lists { grid-area:tasks; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:var(--gap); min-width:0; min-height:0 }
 .p-home-shop { grid-area:shopping }
 #later-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
 @media (aspect-ratio > 5/4) {
   .dash {
-    --top:minmax(0,1.2fr); --mid:minmax(0,1fr); --bottom:minmax(0,1fr);
-    grid-template-rows:var(--top) var(--mid) var(--bottom);
+    --tasks-row:minmax(max-content,1.2fr); --agenda-row:minmax(25vh,1fr); --history-row:minmax(25vh,1fr);
+    overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain;
+    grid-template-rows:var(--agenda-row) var(--tasks-row) var(--history-row);
     row-gap:calc(var(--gap) * .75);
   }
-  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"tasks tasks" "agenda weather" "done done" }
-  .dash:has(.p-tasks.folded):has(.p-tasks-later.folded) { --top:auto }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda weather" "tasks tasks" "done done" }
+  .dash:has(.p-tasks.folded):has(.p-tasks-later.folded) { --tasks-row:auto }
   .dash-lists:has(.p-tasks.folded):has(.p-tasks-later.folded) { grid-template-rows:auto }
-  .dash:has(.p-agenda.folded):has(.p-weather.folded) { --mid:auto }
-  .dash:has(.p-home-shop:is([hidden],.folded)):has(.p-done.folded) { --bottom:auto }
+  .dash:has(.p-agenda.folded):has(.p-weather.folded) { --agenda-row:auto }
+  .dash:has(.p-home-shop:is([hidden],.folded)):has(.p-done.folded) { --history-row:auto }
+  .dash-lists { grid-template-rows:minmax(max-content,1fr) }
+  .dash-lists:not(:has(.p-tasks.folded)) .p-tasks-later:not(.folded) { contain:size; min-height:10em }
   .dash .panel { padding-block:.8em }
   .dash .p-title { margin-bottom:.5em }
   .dash .folded .p-title { margin-bottom:0 }
@@ -264,6 +267,9 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .group:first-child { margin-top:0 }
 /* タスクの欄の「お世話」「やること」「買い物」は、本文と同じ大きさの灰色の字。
    カードの名前「タスク」（白）とは色で、下のピクトグラムの見出しとは大きさで見分ける。下の中身とは広めにあける */
+/* いまやるは欄内にスクロールを作らず、長い名前も折り返す */
+#task-list { flex:none; overflow:visible }
+#task-list .task-text, #task-list .task-place span { white-space:normal; overflow-wrap:anywhere }
 #task-list .group { color:var(--ink-2); margin-top:2em; padding-bottom:.75em }
 #task-list .group:first-child { margin-top:.5em }
 .task, .plant { position:relative; display:flex; align-items:center; gap:1em; padding:.45em 0; line-height:1.5; cursor:pointer; border-radius:.5em; -webkit-tap-highlight-color:transparent }
@@ -586,14 +592,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .tabs-ind { background:transparent; box-shadow:none; border-radius:0 }
   .tabs-ind::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--ink) }
   .tabs:not(.ready) button[aria-selected="true"] { background:transparent; box-shadow:inset 0 -2px 0 var(--ink) }
-  /* スマホなど: 今日の予定 → 買い物 → タスク → 天気 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
-  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "tasks" "shopping" "weather" "done";
+  /* スマホなど: 今日の予定 → 天気 → タスク → 買い物 → やったこと の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "weather" "tasks" "shopping" "done";
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
   .dash::-webkit-scrollbar { display:none }
   .dash .panel { overflow:visible }
   .dash .panel.folding { overflow:clip }
   .dash .panel.folding > * { flex-shrink:0 }
-  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "tasks" "weather" "done" }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "weather" "tasks" "done" }
   .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
   .p-agenda { max-height:30vh; overflow:hidden }
   /* スマホはカードで囲まず、見出しと余白で区切る。字の左右の端は画面の余白にそろえる（時計・日付も --inset でそろう） */
@@ -743,6 +749,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   </div>
 
   <div class="view dash" id="v-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
+    <section class="panel p-agenda" aria-labelledby="h-agenda">
+      <h2 class="p-title" id="h-agenda"><button type="button" class="p-fold" id="fold-agenda" aria-expanded="true" aria-controls="day-list">今日の予定</button></h2>
+      <ul class="p-list" id="day-list"></ul>
+    </section>
+    <section class="panel p-weather" aria-labelledby="h-weather">
+      <h2 class="p-title" id="h-weather"><button type="button" class="p-fold" id="fold-weather" aria-expanded="true" aria-controls="weather">天気</button></h2>
+      <div id="weather"></div>
+    </section>
     <div class="dash-lists">
       <section class="panel p-tasks" aria-labelledby="h-tasks">
         <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><button type="button" class="p-add" id="task-add" aria-label="いまやるの操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
@@ -753,17 +767,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
         <ul class="p-list" id="later-list"></ul>
       </section>
     </div>
-    <section class="panel p-agenda" aria-labelledby="h-agenda">
-      <h2 class="p-title" id="h-agenda"><button type="button" class="p-fold" id="fold-agenda" aria-expanded="true" aria-controls="day-list">今日の予定</button></h2>
-      <ul class="p-list" id="day-list"></ul>
-    </section>
     <section class="panel p-home-shop" aria-labelledby="h-home-shop" hidden>
       <h2 class="p-title" id="h-home-shop"><button type="button" class="p-fold" id="fold-home-shop" aria-expanded="true" aria-controls="home-shop-list">買い物</button><button type="button" class="p-add" id="home-shop-add" aria-label="買い物の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="home-shop-list"></ul>
-    </section>
-    <section class="panel p-weather" aria-labelledby="h-weather">
-      <h2 class="p-title" id="h-weather"><button type="button" class="p-fold" id="fold-weather" aria-expanded="true" aria-controls="weather">天気</button></h2>
-      <div id="weather"></div>
     </section>
     <section class="panel p-done" aria-labelledby="h-done">
       <h2 class="p-title" id="h-done"><button type="button" class="p-fold" id="fold-done" aria-expanded="true" aria-controls="done-list">やったこと</button></h2>
@@ -1244,6 +1250,7 @@ function keepTop(list){ if (list) list.setAttribute('data-top', list.scrollTop |
 // それでも入らなければ、タスクの欄だけ縦にスクロールできるようにする
 var DASH_SCALE = [1]; // 字の大きさは全タブ共通（--fs）なので縮めない。入りきらなければタスクの欄だけスクロール
 function fitTasks(list){
+  if (list.id === 'task-list'){ list.classList.remove('scroll'); return; }
   var dash = list.closest ? list.closest('.dash') : null;
   function use(k){ if (dash) dash.style.setProperty('--dscale', k); }
   function over(){ return list.scrollHeight > list.clientHeight + 1; }
@@ -2851,7 +2858,7 @@ function applyFold(btn, shut){
   btn.setAttribute('aria-expanded', shut ? 'false' : 'true');
 }
 Array.prototype.forEach.call(document.querySelectorAll('.p-fold'), function(btn){
-  applyFold(btn, foldedSet().indexOf(btn.id) >= 0);
+  applyFold(btn, btn.id !== 'fold-tasks' && foldedSet().indexOf(btn.id) >= 0);
   btn.addEventListener('click', function(){
     var shut = btn.getAttribute('aria-expanded') === 'true', list = foldedSet().filter(function(x){ return x !== btn.id; });
     if (shut) list.push(btn.id);
