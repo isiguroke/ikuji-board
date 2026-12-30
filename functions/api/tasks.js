@@ -141,7 +141,8 @@ export async function commitFile(cfg, change, parse, remember, key) {
     if (res && res.ok) {
       const after = parse(text);
       await remember(after, cfg);
-      await forgetHistory(cfg); // やったことの一覧を作り直す
+      const saved = await res.json().catch(() => null);
+      await forgetHistory(cfg, saved?.commit?.sha); // やったことの一覧を作り直す
       return json({ ok: true, [key]: after, ...(r.extra || {}) }, 200);
     }
     if (res && (res.status === 409 || res.status === 422) && attempt === 0) continue; // sha が古い

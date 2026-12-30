@@ -1227,6 +1227,7 @@ function setCard(id, o){
 // 残りの割合: 前回 + いつもの間隔 までの残り ÷ いつもの間隔
 function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval - now) / interval)); }
 
+var isAquos = navigator.userAgent.indexOf("AquosFamilyBoard/") >= 0;
 var data = null, lastOk = 0, lastErr = null, isDemo = false;
 // 読み込み先は Cloudflare の /api/data だけ。'server' になるのは、そこから JSON が返ってきてから
 var mode = null, cal = null, serverBirthday = '';
@@ -1364,7 +1365,7 @@ function renderTasks(now){
   homeShop.parentNode.hidden = false;
   // 両カードで担当の順と見出しを揃え、空の担当欄はドラッグ中だけ開く。
   function drawCard(box, rows){
-    if (!rows.length) addLi(box, 'stage-empty', 'ここにタスクをドラッグして移動');
+    if (!rows.length) addLi(box, 'stage-empty', isAquos && box === list ? 'いまやることはありません' : 'ここにタスクをドラッグして移動');
     WHO_ORDER.forEach(function(w){
       var section = rows.filter(function(it){ return secOf(it) === w; });
       var h = whoHead(box, w);
@@ -3212,7 +3213,19 @@ function drawFresh(){ $('#refresh').classList.toggle('busy', !!refreshAsk); }
 $('#refresh').addEventListener('click', askRefresh);
 // polling: 読んでいる途中か（二重に読まない）。lastWrite: ボードから書き込んで、読み直した結果を受け取った時刻
 var polling = false, lastWrite = 0;
-function poll(){
+var tvRevision = null, checkingRevision = false, retryRevisionAt = 0;
+async function checkRevision(){
+  if (isDemo || !isAquos || document.hidden || checkingRevision || polling || failures || Date.now() < retryRevisionAt) return;
+  checkingRevision = true;
+  try {
+    var res = await fetch('api/data?revision=1', {credentials:'same-origin',cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
+    if (!res.ok) return;
+    var rev = (await res.json()).revision;
+    if (rev && rev !== tvRevision && !document.hidden && !polling){ retryRevisionAt = Date.now() + 30000; poll(rev); }
+  } catch(e){ /* 通常の定期更新を継続 */ }
+  finally { checkingRevision = false; }
+}
+function poll(revision){
   if (polling) return; // 読んでいる途中なら、その結果を待つ（終わったら次の回が予約される）
   clearTimeout(timer);
   if (isDemo){ data = demoFeed(); cal = demoCal(); if (!tasks || !tasks.demo) tasks = demoTasks(); if (!care.plants.data || !care.plants.data.demo){ care.plants.data = demoPlants(); care.cats.data = demoCats(); food = demoFood(); } weather = demoWeather(); if (!doneLog) doneLog = demoDoneLog(); lastOk = Date.now(); lastErr = null; render(); drawFresh(); timer = setTimeout(poll, 60 * 1000); return; }
@@ -3223,7 +3236,7 @@ function poll(){
   var ctl = window.AbortController ? new AbortController() : null;
   var stop = ctl ? setTimeout(function(){ ctl.abort(); }, 30 * 1000) : null;
   function end(){ polling = false; clearTimeout(stop); }
-  fetch('api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual', signal:ctl ? ctl.signal : undefined })
+  fetch(revision ? 'api/data?changed=1' : 'api/data', { credentials:'same-origin', cache:'no-store', redirect:'manual', signal:ctl ? ctl.signal : undefined })
     .then(function(res){
       // ログインの期限が切れると、Cloudflare Access のログイン画面へ転送される
       if (res.type === 'opaqueredirect'){ mode = 'server'; throw new Error('ログインの期限が切れました。ページを再読み込みしてログインしてください'); }
@@ -3237,6 +3250,7 @@ function poll(){
         dailyRows = j.daily || [];
         // 読み始めたあとに書き込んでいたら、その返事のほうが新しいので、タスク・植物・猫は置き換えない
         if (started >= lastWrite){
+          if (revision && !(j.tasks && j.tasks.error)){ tvRevision = revision; retryRevisionAt = 0; }
           tasks = j.tasks || null; reapplyEdits();
           care.plants.data = j.plants || null;
           care.cats.data = j.cats || null;
@@ -3467,6 +3481,7 @@ setInterval(function(){ $('#screen').style.transform = 'translate(' + Math.round
 
 if (/[?&]demo\b/.test(location.search)) isDemo = true;
 setView(viewFromHash() || lsGet(VKEY), false);
+if (isAquos && !isDemo) setInterval(checkRevision, 2000);
 poll();
 })();
 </script>

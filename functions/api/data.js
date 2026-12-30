@@ -41,9 +41,12 @@ export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
 
+  const query = new URL(request.url).searchParams;
+  if (query.has('revision')) return json({ revision: await boardRevision(env) }, 200);
+  const fresh = query.has('changed');
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
   const pmeta = {}; // ぴよログを取りに行った時刻（at）が入る。画面の更新ボタンが、次に取りに行ける時刻を知るのに使う
-  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily, history] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env), getPlants(env), getCats(env), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz)), getHistory(env)]);
+  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily, history] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env, fresh), getPlants(env, fresh), getCats(env, fresh), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz)), getHistory(env, fresh)]);
   // やったことのタスクに、tasks.md の済みの行の担当を付ける（コミットのメッセージには担当がないため）
   const whoOf = (tasks && tasks.doneWho) || {};
   if (Array.isArray(history)) history.forEach((it) => { if (it.kind === 'task' && whoOf[it.text]) it.who = whoOf[it.text]; });
@@ -314,9 +317,9 @@ export function rememberTasks(value, cfg) { return remember('tasks', cfg, value)
 export function rememberPlants(value, cfg) { return remember('plants', cfg, value); }
 export function rememberCats(value, cfg) { return remember('cats', cfg, value); }
 
-function getTasks(env) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks); }
-function getPlants(env) { return getGithubFile(plantsConfig(env), 'plants', parseCare); }
-function getCats(env) { return getGithubFile(catsConfig(env), 'cats', parseCare); }
+function getTasks(env, fresh) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks, fresh); }
+function getPlants(env, fresh) { return getGithubFile(plantsConfig(env), 'plants', parseCare, fresh); }
+function getCats(env, fresh) { return getGithubFile(catsConfig(env), 'cats', parseCare, fresh); }
 function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood); }
 
 /* ---------- やったこと（ボードで済みにした記録） ---------- */
@@ -331,11 +334,38 @@ const HISTORY_RULES = {
 };
 function historyStore(cfg) { return sharedStore('history', cfg.url.replace(/\/contents\/.*$/, '') + '#' + (cfg.branch || '')); }
 // ボードから書き込んだら、次に読むときに作り直す（共有の置き場所の時刻を 0 にする）
-export async function forgetHistory(cfg) { if (cfg && cfg.url) await (await historyStore(cfg)).put({ at: 0, value: null }); }
-export async function getHistory(env) {
+// 保存直後は共有キャッシュ、別拠点の変更は最新コミットで検知する。
+function revisionStore(cfg) {
+  return sharedStore('revision', cfg.url.split('/contents/')[0] + '#' + (cfg.branch || ''));
+}
+export async function forgetHistory(cfg, revision) {
+  if (!cfg || !cfg.url) return;
+  await (await historyStore(cfg)).put({ at: 0, value: null });
+  await (await revisionStore(cfg)).put({ at: Date.now(), checked: Date.now(), value: revision || crypto.randomUUID() });
+}
+export async function boardRevision(env) {
+  const cfg = tasksConfig(env);
+  if (!cfg || cfg.error) return null;
+  const store = await revisionStore(cfg);
+  const hit = await store.get(), now = Date.now();
+  if (hit && now - hit.checked < 12000) return hit.value;
+  if (!cfg.headers.authorization) return hit?.value || null;
+  const url = cfg.url.split('/contents/')[0] + '/commits?per_page=1' +
+    (cfg.branch ? '&sha=' + encodeURIComponent(cfg.branch) : '');
+  let value = hit?.value || null;
+  try {
+    const res = await fetch(url, { headers: cfg.headers, signal: AbortSignal.timeout(5000) });
+    if (res.ok) value = (await res.json())[0]?.sha || value;
+  } catch { /* 通常の定期更新は続ける */ }
+  const latest = await store.get();
+  if (latest && latest.checked > now) return latest.value;
+  await store.put({ at: now, checked: now, value });
+  return value;
+}
+export async function getHistory(env, fresh = false) {
   const files = { task: tasksConfig(env), plant: plantsConfig(env), cat: catsConfig(env) };
   if (!files.task || files.task.error) return null;
-  return refresh(await historyStore(files.task), HISTORY_TTL, null, async () => {
+  return refresh(await historyStore(files.task), fresh ? 0 : HISTORY_TTL, null, async () => {
     const lists = await Promise.all(Object.keys(files).map(async (kind) => {
       const cfg = files[kind];
       if (!cfg || cfg.error) return [];
@@ -364,9 +394,9 @@ export async function getHistory(env) {
     return items;
   });
 }
-async function getGithubFile(cfg, key, parse) {
+async function getGithubFile(cfg, key, parse, fresh = false) {
   if (!cfg || cfg.error) return cfg;
-  return refresh(await fileStore(key, cfg), TASKS_TTL, null, async () => {
+  return refresh(await fileStore(key, cfg), fresh ? 0 : TASKS_TTL, null, async () => {
     try {
       const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
       if (res.ok) return parse(await res.text());
