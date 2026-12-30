@@ -2745,11 +2745,11 @@ function renderDone(now){
   var lastDay = null;
   shown.forEach(function(it){
     var t = Date.parse(it.at), day = dayStart(t);
-    if (!wide && day !== lastDay){
+    if (day !== lastDay){
       lastDay = day;
       addLi(list, 'group', day === dayStart(now) ? 'きょう' : day === from ? 'きのう' : md(t) + '（' + WD[new Date(t).getDay()] + '）');
     }
-    var li = addLi(list, 'done' + (doneBusy[it.sha] ? ' busy' : ''), [['done-time', wide && day < dayStart(now) ? md(t) + ' ' + hm(t) : hm(t)]]);
+    var li = addLi(list, 'done' + (doneBusy[it.sha] ? ' busy' : ''), [['done-time', hm(t)]]);
     var main = document.createElement('span'), name = document.createElement('span');
     main.className = 'done-main'; name.className = 'done-text'; name.textContent = doneLabel(it);
     main.appendChild(name);
