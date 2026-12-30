@@ -239,33 +239,22 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
   .dash:has(.p-home-shop:is([hidden],.folded)):has(.p-tasks-later.folded) { --later-row:auto }
   .dash-lists { min-height:var(--tasks-row); grid-template-rows:minmax(max-content,1fr) }
   .dash-lists:not(:has(.p-tasks.folded)) .p-done:not(.folded) { contain:size; min-height:10em }
-  /* AQUOS専用アプリでは予定とタスクを先頭に、天気と履歴を各1段で表示 */
+  /* AQUOS専用アプリは予定・いまやる・天気だけを出す。予定といまやるは空ならカードごと隠す */
   #v-dash.aquos {
-    grid-template-areas:"agenda tasks" "weather weather" "later shopping" "done done";
-    grid-template-rows:max-content max-content var(--later-row) max-content;
+    grid-template-areas:"agenda tasks" "weather weather";
+    grid-template-rows:max-content max-content;
     align-content:start;
   }
-  #v-dash.aquos:has(.p-home-shop[hidden]) {
-    grid-template-areas:"agenda tasks" "weather weather" "later later" "done done";
-  }
-  /* 予定・いまやるが空のカードは隠し、残ったカードで段を詰める */
-  #v-dash.aquos .tv-empty { display:none }
-  #v-dash.aquos:has(.p-agenda.tv-empty) { grid-template-areas:"tasks tasks" "weather weather" "later shopping" "done done" }
-  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-home-shop[hidden]) { grid-template-areas:"tasks tasks" "weather weather" "later later" "done done" }
-  #v-dash.aquos:has(.p-tasks.tv-empty) { grid-template-areas:"agenda agenda" "weather weather" "later shopping" "done done" }
-  #v-dash.aquos:has(.p-tasks.tv-empty):has(.p-home-shop[hidden]) { grid-template-areas:"agenda agenda" "weather weather" "later later" "done done" }
-  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) {
-    grid-template-areas:"weather weather" "later shopping" "done done";
-    grid-template-rows:max-content var(--later-row) max-content;
-  }
-  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty):has(.p-home-shop[hidden]) { grid-template-areas:"weather weather" "later later" "done done" }
+  #v-dash.aquos :is(.p-tasks-later,.p-home-shop,.p-done,.tv-empty) { display:none }
+  #v-dash.aquos:has(.p-agenda.tv-empty) { grid-template-areas:"tasks tasks" "weather weather" }
+  #v-dash.aquos:has(.p-tasks.tv-empty) { grid-template-areas:"agenda agenda" "weather weather" }
+  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) { grid-template-areas:"weather weather"; grid-template-rows:max-content }
   #v-dash.aquos .p-tasks { grid-area:tasks }
-  #v-dash.aquos .p-done { grid-area:done }
   #v-dash.aquos :is(.p-agenda,.p-tasks):not(.folded) {
     min-height:calc(100cqh - 11.5em - var(--row-gap));
   }
   #v-dash.aquos .p-weather:not(.folded) { min-height:11.5em }
-  #v-dash.aquos :is(#day-list,#done-list) { flex:none; overflow:visible }
+  #v-dash.aquos #day-list { flex:none; overflow:visible }
   .dash .panel { padding:var(--inset) }
   .dash .p-title { margin-bottom:.5em }
   .dash .folded .p-title { margin-bottom:0 }
