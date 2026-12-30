@@ -228,6 +228,22 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
   .dash:has(.p-home-shop:is([hidden],.folded)):has(.p-tasks-later.folded) { --later-row:auto }
   .dash-lists { min-height:var(--tasks-row); grid-template-rows:minmax(max-content,1fr) }
   .dash-lists:not(:has(.p-tasks.folded)) .p-done:not(.folded) { contain:size; min-height:10em }
+  /* AQUOS専用アプリでは予定とタスクを先頭に、天気と履歴を各1段で表示 */
+  #v-dash.aquos {
+    grid-template-areas:"agenda tasks" "weather weather" "later shopping" "done done";
+    grid-template-rows:max-content max-content var(--later-row) max-content;
+    align-content:start;
+  }
+  #v-dash.aquos:has(.p-home-shop[hidden]) {
+    grid-template-areas:"agenda tasks" "weather weather" "later later" "done done";
+  }
+  #v-dash.aquos .p-tasks { grid-area:tasks }
+  #v-dash.aquos .p-done { grid-area:done }
+  #v-dash.aquos :is(.p-agenda,.p-tasks):not(.folded) {
+    min-height:calc(100cqh - 11.5em - var(--row-gap));
+  }
+  #v-dash.aquos .p-weather:not(.folded) { min-height:11.5em }
+  #v-dash.aquos :is(#day-list,#done-list) { flex:none; overflow:visible }
   .dash .panel { padding:var(--inset) }
   .dash .p-title { margin-bottom:.5em }
   .dash .folded .p-title { margin-bottom:0 }
@@ -1228,6 +1244,14 @@ function setCard(id, o){
 function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval - now) / interval)); }
 
 var isAquos = navigator.userAgent.indexOf("AquosFamilyBoard/") >= 0;
+if (isAquos){
+  // リモコンの上下移動も表示順になるよう、カード自体を移動する。
+  var tvDash = document.getElementById('v-dash');
+  tvDash.classList.add('aquos');
+  tvDash.insertBefore(tvDash.querySelector('.p-tasks'), tvDash.querySelector('.p-weather'));
+  tvDash.appendChild(tvDash.querySelector('.p-done'));
+  tvDash.querySelector('.dash-lists').remove();
+}
 var data = null, lastOk = 0, lastErr = null, isDemo = false;
 // 読み込み先は Cloudflare の /api/data だけ。'server' になるのは、そこから JSON が返ってきてから
 var mode = null, cal = null, serverBirthday = '';
