@@ -2719,7 +2719,7 @@ Object.keys(care).forEach(function(k){
 });
 
 /* ---------- やったこと ---------- */
-// ボードで済みにしたもの（GitHub のコミットから /api/data が作る）。ふだんはきょう・きのうの分、「もっと見る」でその前も。
+// ボードで済みにしたもの（GitHub のコミットから /api/data が作る）。横長は直近24時間のみ。縦長はきょう・きのうの分と「もっと見る」。
 // 「戻す」を押すと、そのコミットで変えた行だけを前に戻す（/api/tasks・plants・cats の action: 'revert'）
 var doneLog = null, doneMore = false, doneBusy = {}, doneGone = {}, doneMsg = '', doneMsgTimer = null, soonTimer = null;
 var DONE_API = { task:'api/tasks', plant:'api/plants', cat:'api/cats' };
@@ -2736,8 +2736,12 @@ function renderDone(now){
   if (!doneLog){ addLi(list, 'msg-line', '読み込めません'); return; }
   var items = doneLog.filter(function(it){ return !doneGone[it.sha]; });
   var from = dayStart(dayStart(now) - 12 * HOUR); // きのうの0時
-  var shown = doneMore ? items : items.filter(function(it){ return Date.parse(it.at) >= from; });
-  if (!shown.length) addLi(list, 'msg-line', items.length ? 'きょう・きのうはまだありません' : 'まだありません');
+  var wide = matchMedia('(aspect-ratio > 5/4)').matches;
+  var shown = wide ? items.filter(function(it){
+    var at = Date.parse(it.at);
+    return at >= now - 24 * HOUR && at <= now;
+  }) : doneMore ? items : items.filter(function(it){ return Date.parse(it.at) >= from; });
+  if (!shown.length) addLi(list, 'msg-line', wide ? '過去24時間の記録はありません' : items.length ? 'きょう・きのうはまだありません' : 'まだありません');
   var lastDay = null;
   shown.forEach(function(it){
     var t = Date.parse(it.at), day = dayStart(t);
@@ -2758,7 +2762,7 @@ function renderDone(now){
     li.appendChild(b);
   });
   if (doneMsg) addLi(list, 'task-msg', doneMsg);
-  if (shown.length < items.length){
+  if (!wide && shown.length < items.length){
     var li = document.createElement('li'), more = document.createElement('button');
     more.type = 'button'; more.className = 'done-more'; more.textContent = 'もっと見る';
     li.appendChild(more); list.appendChild(li);
@@ -3481,7 +3485,7 @@ setInterval(function(){ $('#screen').style.transform = 'translate(' + Math.round
 
 if (/[?&]demo\b/.test(location.search)) isDemo = true;
 setView(viewFromHash() || lsGet(VKEY), false);
-if (isAquos && !isDemo) setInterval(checkRevision, 2000);
+if (isAquos && !isDemo) setInterval(checkRevision, 5000);
 poll();
 })();
 </script>
