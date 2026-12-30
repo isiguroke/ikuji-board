@@ -2745,7 +2745,7 @@ function renderDone(now){
   var lastDay = null;
   shown.forEach(function(it){
     var t = Date.parse(it.at), day = dayStart(t);
-    if (day !== lastDay){
+    if (!isAquos && day !== lastDay){
       lastDay = day;
       addLi(list, 'group', day === dayStart(now) ? 'きょう' : day === from ? 'きのう' : md(t) + '（' + WD[new Date(t).getDay()] + '）');
     }
