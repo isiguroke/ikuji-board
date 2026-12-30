@@ -598,15 +598,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .tabs-ind { background:transparent; box-shadow:none; border-radius:0 }
   .tabs-ind::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--ink) }
   .tabs:not(.ready) button[aria-selected="true"] { background:transparent; box-shadow:inset 0 -2px 0 var(--ink) }
-  /* スマホなど: 今日の予定 → 天気 → いまやる → やったこと → これから → 買い物 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
-  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "weather" "tasks" "later" "shopping";
+  /* スマホなど: 今日の予定 → 天気 → いまやる → これから → 買い物 → やったこと の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "weather" "tasks" "later" "shopping" "done";
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
   .dash::-webkit-scrollbar { display:none }
   .dash .panel { overflow:visible }
   .dash .panel.folding { overflow:clip }
   .dash .panel.folding > * { flex-shrink:0 }
-  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "weather" "tasks" "later" }
-  .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "weather" "tasks" "later" "done" }
+  .dash-lists { display:contents }
+  .p-tasks { grid-area:tasks }
+  .p-done { grid-area:done }
   .p-agenda { max-height:30vh; overflow:hidden }
   /* スマホはカードで囲まず、見出しと余白で区切る。字の左右の端は画面の余白にそろえる（時計・日付も --inset でそろう） */
   :root { --inset:0px }
