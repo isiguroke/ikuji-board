@@ -205,7 +205,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .card.over .big, .card.over .sub { color:var(--over-ink) }
 
 /* 横長画面は各段を最大2枚にする */
-.dash { font-size:var(--fs); grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"agenda weather" "tasks tasks" "shopping done"; gap:var(--gap) }
+.dash { font-size:var(--fs); grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"agenda weather" "tasks tasks" "later shopping"; gap:var(--gap) }
 .dash-lists { grid-area:tasks; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:var(--gap); min-width:0; min-height:0 }
 .p-home-shop { grid-area:shopping }
 #later-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
@@ -216,18 +216,18 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
     container-type:size;
     --agenda-row:36%;
     --tasks-row:calc(64cqh - var(--row-gap));
-    --history-row:max(32%, 12em);
+    --later-row:max(32%, 12em);
     overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain;
-    grid-template-rows:var(--agenda-row) max-content var(--history-row);
+    grid-template-rows:var(--agenda-row) max-content var(--later-row);
     row-gap:var(--row-gap);
   }
-  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda weather" "tasks tasks" "done done" }
-  .dash:has(.p-tasks.folded):has(.p-tasks-later.folded) { --tasks-row:auto; --agenda-row:calc(100% - 3em - var(--row-gap)) }
-  .dash-lists:has(.p-tasks.folded):has(.p-tasks-later.folded) { grid-template-rows:auto }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda weather" "tasks tasks" "later later" }
+  .dash:has(.p-tasks.folded):has(.p-done.folded) { --tasks-row:auto; --agenda-row:calc(100% - 3em - var(--row-gap)) }
+  .dash-lists:has(.p-tasks.folded):has(.p-done.folded) { grid-template-rows:auto }
   .dash:has(.p-agenda.folded):has(.p-weather.folded) { --agenda-row:3.5em; --tasks-row:calc(100cqh - 3.5em - var(--row-gap)) }
-  .dash:has(.p-home-shop:is([hidden],.folded)):has(.p-done.folded) { --history-row:auto }
+  .dash:has(.p-home-shop:is([hidden],.folded)):has(.p-tasks-later.folded) { --later-row:auto }
   .dash-lists { min-height:var(--tasks-row); grid-template-rows:minmax(max-content,1fr) }
-  .dash-lists:not(:has(.p-tasks.folded)) .p-tasks-later:not(.folded) { contain:size; min-height:10em }
+  .dash-lists:not(:has(.p-tasks.folded)) .p-done:not(.folded) { contain:size; min-height:10em }
   .dash .panel { padding-block:.8em }
   .dash .p-title { margin-bottom:.5em }
   .dash .folded .p-title { margin-bottom:0 }
@@ -241,7 +241,7 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 #home-shop-list { flex:auto; overflow-y:auto; scrollbar-width:thin }
 .p-weather { grid-area:weather }
 .p-agenda { grid-area:agenda }
-.p-done { grid-area:done }
+.p-tasks-later { grid-area:later }
 .panel { min-width:0; min-height:0; display:flex; flex-direction:column; padding:1.5em var(--inset); overflow:hidden }
 /* CardHeader: 題（font-medium）と、右にボタン（CardAction） */
 .p-title { margin:0 0 1em; display:flex; align-items:center; gap:.5em; font-size:1.125em; font-weight:600; line-height:1.375; color:var(--ink); white-space:nowrap }
@@ -318,8 +318,8 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
 .task-due { margin-left:auto }
 /* 子タスク: 親の下に、少し小さく字下げして出す（丸やチェックも字に合わせて小さくなる） */
 .task.child { margin-left:2em; padding:.35em 0 }
-.dash-lists .panel.drop { box-shadow:inset 0 0 0 2px var(--accent) }
-.dash-lists .panel.drop .p-title { color:var(--accent) }
+.dash .panel.drop { box-shadow:inset 0 0 0 2px var(--accent) }
+.dash .panel.drop .p-title { color:var(--accent) }
 .stage-empty { color:var(--muted); font-size:var(--fs-s); line-height:1.6; padding:.5em 0 }
 body.dragging .stage-empty { display:none }
 .task.checking .task-who { opacity:.5 }
@@ -346,7 +346,7 @@ body.dragging, body.dragging * { cursor:grabbing !important }
 body.dragging .who-head.empty, body.dragging .who-head.pair { max-height:3em; margin-top:1.5em; padding-bottom:.5em; opacity:1 }
 body.dragging .who-head.empty:first-child, body.dragging .who-head.pair:first-child { margin-top:.5em }
 .who-text { font-size:var(--fs-s); font-weight:600 }
-body:not(.dragging) .dash-lists .who-head:not(.empty):not(.task ~ .who-head) { margin-top:.5em }
+body:not(.dragging) .dash .who-head:not(.empty):not(.task ~ .who-head) { margin-top:.5em }
 /* 落ちる先の欄: 見出しのピクトグラムと線を明るくする */
 .who-head.drop, .who-head.drop .who-sq { color:var(--ink) }
 .who-head.drop::after { background:var(--ink-2) }
@@ -444,6 +444,7 @@ body.inline-edit { cursor:pointer; -webkit-tap-highlight-color:transparent } /* 
 .day.now .day-time { color:var(--accent); font-weight:600 }
 .day-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 /* やったこと: 日ごとの見出し（.group）の下に、時刻・済みにしたもの・「戻す」。名前が欠けにくいよう、時刻の幅は字のぶんだけ */
+#done-list button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 #done-list .done { display:flex; align-items:center; gap:.75em; padding:.2em 0; line-height:1.5 }
 .done.busy { opacity:.5 }
 .done-time { flex:none; min-width:3em; font-weight:500; color:var(--muted); font-variant-numeric:tabular-nums }
@@ -597,14 +598,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .tabs-ind { background:transparent; box-shadow:none; border-radius:0 }
   .tabs-ind::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--ink) }
   .tabs:not(.ready) button[aria-selected="true"] { background:transparent; box-shadow:inset 0 -2px 0 var(--ink) }
-  /* スマホなど: 今日の予定 → 天気 → タスク → 買い物 → やったこと の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
-  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "weather" "tasks" "shopping" "done";
+  /* スマホなど: 今日の予定 → 天気 → いまやる → やったこと → これから → 買い物 の順。ダッシュボードは画面ごと縦にスクロールし、タスクは欄の高さで切らずに全部出す */
+  .dash { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; grid-template-areas:"agenda" "weather" "tasks" "later" "shopping";
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -webkit-overflow-scrolling:touch }
   .dash::-webkit-scrollbar { display:none }
   .dash .panel { overflow:visible }
   .dash .panel.folding { overflow:clip }
   .dash .panel.folding > * { flex-shrink:0 }
-  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "weather" "tasks" "done" }
+  .dash:has(.p-home-shop[hidden]) { grid-template-areas:"agenda" "weather" "tasks" "later" }
   .dash-lists { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content }
   .p-agenda { max-height:30vh; overflow:hidden }
   /* スマホはカードで囲まず、見出しと余白で区切る。字の左右の端は画面の余白にそろえる（時計・日付も --inset でそろう） */
@@ -767,18 +768,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
         <h2 class="p-title" id="h-tasks"><button type="button" class="p-fold" id="fold-tasks" aria-expanded="true" aria-controls="task-list">いまやる</button><button type="button" class="p-add" id="task-add" aria-label="いまやるの操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
         <ul class="p-list" id="task-list"></ul>
       </section>
-      <section class="panel p-tasks-later" aria-labelledby="h-later">
-        <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><button type="button" class="p-add" id="later-add" aria-label="これからの操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
-        <ul class="p-list" id="later-list"></ul>
+      <section class="panel p-done" aria-labelledby="h-done">
+        <h2 class="p-title" id="h-done"><button type="button" class="p-fold" id="fold-done" aria-expanded="true" aria-controls="done-list">やったこと</button></h2>
+        <ul class="p-list" id="done-list"></ul>
       </section>
     </div>
+    <section class="panel p-tasks-later" aria-labelledby="h-later">
+      <h2 class="p-title" id="h-later"><button type="button" class="p-fold" id="fold-later" aria-expanded="true" aria-controls="later-list">これから</button><button type="button" class="p-add" id="later-add" aria-label="これからの操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
+      <ul class="p-list" id="later-list"></ul>
+    </section>
     <section class="panel p-home-shop" aria-labelledby="h-home-shop" hidden>
       <h2 class="p-title" id="h-home-shop"><button type="button" class="p-fold" id="fold-home-shop" aria-expanded="true" aria-controls="home-shop-list">買い物</button><button type="button" class="p-add" id="home-shop-add" aria-label="買い物の操作" aria-haspopup="dialog" aria-controls="task-menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button></h2>
       <ul class="p-list" id="home-shop-list"></ul>
-    </section>
-    <section class="panel p-done" aria-labelledby="h-done">
-      <h2 class="p-title" id="h-done"><button type="button" class="p-fold" id="fold-done" aria-expanded="true" aria-controls="done-list">やったこと</button></h2>
-      <ul class="p-list" id="done-list"></ul>
     </section>
   </div>
 
@@ -1882,7 +1883,7 @@ function viewItems(){
   return items;
 }
 // 買い物リストも、リストの中で並べ替えられる（担当や「いまやる」「これから」には移さない）
-['.dash-lists', '#home-shop-list', '#shop-list'].forEach(function(sel){ $(sel).addEventListener('pointerdown', pressDown); });
+['.p-tasks', '.p-tasks-later', '#home-shop-list', '#shop-list'].forEach(function(sel){ $(sel).addEventListener('pointerdown', pressDown); });
 function pressDown(e){
   if (drag || settling || inline || (e.pointerType === 'mouse' && e.button !== 0)) return;
   var li = e.target.closest && e.target.closest('.task');
@@ -1951,7 +1952,7 @@ function moveDrag(x, y){
   if (drag.shop) return moveShopDrag(x, y);
   var stacked = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
   var dest = $('.p-tasks-later').getBoundingClientRect();
-  var later = stacked ? y >= dest.top : x >= dest.left;
+  var later = y >= dest.top;
   var list = later ? $('#later-list') : $('#task-list');
   drag.ghost.style.transform = 'translate(' + Math.round(x - drag.dx) + 'px,' + Math.round(y - drag.dy) + 'px)';
   // 欄: 指の高さより上にある、いちばん下の見出し。
@@ -1993,7 +1994,7 @@ function moveDrag(x, y){
     if (moved) moveHole(ref); else drag.hole.classList.toggle('indent', !!nest);
     markHead();
   }
-  scrollDrag(x, y, list, stacked);
+  scrollDrag(x, y, list, stacked || !later || y >= $('#v-dash').getBoundingClientRect().bottom - 40);
 }
 // 字下げせずに並べ替える（右へずらしていても、上に親になるタスクがないとき）
 function moveDrag2(x, y, list, stacked){
@@ -2041,7 +2042,7 @@ function markHead(){
   var later = drag.to.parentNode === $('#later-list');
   $('.p-tasks').classList.toggle('drop', !later);
   $('.p-tasks-later').classList.toggle('drop', later);
-  var heads = document.querySelectorAll('.dash-lists [data-who]');
+  var heads = document.querySelectorAll('.dash [data-who]');
   for (var j = 0; j < heads.length; j++) heads[j].classList.toggle('drop', heads[j] === drag.to);
 }
 // すき間を ref の前（null なら最後）へ移す。新しいすき間は開き、古いすき間は閉じる
@@ -2724,6 +2725,8 @@ function doneLabel(it){ return it.kind === 'plant' ? it.text + 'に水やり' : 
 function pollSoon(){ if (isDemo) return; clearTimeout(soonTimer); soonTimer = setTimeout(poll, 1500); }
 function renderDone(now){
   var list = $('#done-list');
+  var focused = list.contains(document.activeElement) ? document.activeElement : null;
+  var focusSha = focused && focused.getAttribute('data-sha');
   keepTop(list); list.textContent = '';
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
   if (why){ addLi(list, 'msg-line', why); return; }
@@ -2758,6 +2761,10 @@ function renderDone(now){
     li.appendChild(more); list.appendChild(li);
   }
   fitList(list);
+  if (focused){
+    var target = focusSha ? list.querySelector('[data-sha="' + cssEsc(focusSha) + '"]') : list.querySelector('.done-more');
+    if (target) target.focus({preventScroll:true});
+  }
 }
 function showDoneMsg(m){ doneMsg = m; clearTimeout(doneMsgTimer); doneMsgTimer = setTimeout(function(){ doneMsg = ''; render(); }, 10000); }
 function revertDone(sha, kind){
@@ -2791,7 +2798,13 @@ function revertDone(sha, kind){
 $('#done-list').addEventListener('click', function(e){
   var b = e.target.closest && e.target.closest('.done-undo, .done-more');
   if (!b) return;
-  if (b.classList.contains('done-more')){ doneMore = true; render(); return; }
+  if (b.classList.contains('done-more')){
+    var count = $('#done-list').querySelectorAll('.done-undo').length;
+    doneMore = true; render();
+    var next = $('#done-list').querySelectorAll('.done-undo')[count];
+    if (next) next.focus();
+    return;
+  }
   revertDone(b.getAttribute('data-sha'), b.getAttribute('data-kind'));
 });
 // デモ: 済みにしたら一覧の頭に足す（戻すと消す）。restore は一覧から戻したときに表示を前に戻す関数
@@ -3414,7 +3427,7 @@ document.addEventListener('keydown', function(e){
   }
   // ダッシュボードと買い物では上下でタスクを選ぶ（決定ボタンで完了・取り消し）
   if ((view === 'dash' || view === 'shop') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
-    var rows = Array.prototype.slice.call($('#v-' + view).querySelectorAll('.p-fold, .p-add, .task:not(.ro)')).filter(function(r){ return r.offsetParent; });
+    var rows = Array.prototype.slice.call($('#v-' + view).querySelectorAll('.p-fold, .p-add, .task:not(.ro), .done-undo:enabled, .done-more')).filter(function(r){ return r.offsetParent; });
     if (rows.length){
       e.preventDefault();
       var at = rows.indexOf(document.activeElement);
