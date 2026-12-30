@@ -1245,6 +1245,7 @@ function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval 
 
 var isAquos = navigator.userAgent.indexOf("AquosFamilyBoard/") >= 0;
 if (isAquos){
+  document.getElementById('refresh').hidden = true;
   // リモコンの上下移動も表示順になるよう、カード自体を移動する。
   var tvDash = document.getElementById('v-dash');
   tvDash.classList.add('aquos');
@@ -1332,7 +1333,7 @@ function renderTasks(now){
   function message(cls, t){ addLi(list, cls, t); addLi(laterList, cls, t); addLi(slist, cls, t); }
   if (taskMsg) message('task-msg', taskMsg);
   var why = unavailable(tasks, 'TASKS_GITHUB_REPO');
-  $('#task-add').hidden = $('#later-add').hidden = $('#home-shop-add').hidden = $('#shop-add').hidden = !!(why || tasks.error);
+  $('#task-add').hidden = $('#later-add').hidden = $('#home-shop-add').hidden = $('#shop-add').hidden = isAquos || !!(why || tasks.error);
   function done(){
     lists.forEach(function(l, i){
       if (l !== homeShop) fitTasks(l);
@@ -2558,7 +2559,7 @@ function renderCare(c, now){
   keepTop(dueList); keepTop(laterList);
   dueList.textContent = ''; laterList.textContent = '';
   var why = unavailable(c.data, 'TASKS_GITHUB_REPO');
-  $('#' + c.id + '-due-menu').hidden = $('#' + c.id + '-later-menu').hidden = !!(why || c.data.error);
+  $('#' + c.id + '-due-menu').hidden = $('#' + c.id + '-later-menu').hidden = isAquos || !!(why || c.data.error);
   if (why){ addLi(dueList, 'msg-line', why); return; }
   if (c.data.error){
     var code = c.data.error.code;
