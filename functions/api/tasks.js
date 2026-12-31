@@ -134,7 +134,7 @@ export async function commitFile(cfg, change, parse, remember, key) {
       body: JSON.stringify({
         message: r.message,
         content: b64encode(text),
-        sha: file.sha,
+        ...(file.sha ? { sha: file.sha } : {}),
         ...(cfg.branch ? { branch: cfg.branch } : {}),
       }),
     }).catch(() => null);
@@ -573,10 +573,11 @@ export function addTask(add) {
   };
 }
 
-async function readFile(cfg, ref) {
+async function readFile(cfg, at) {
   try {
-    ref = ref || cfg.branch;
+    const ref = at || cfg.branch;
     const res = await fetch(cfg.url + (ref ? '?ref=' + encodeURIComponent(ref) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github+json' } });
+    if (res.status === 404 && cfg.allowMissing && !at) return { text: '', sha: null }; // まだないファイルは、空から作る
     if (!res.ok) return { error: { code: githubErrorCode(res.status) } };
     const j = await res.json();
     if (typeof j.content !== 'string' || !j.sha) return { error: { code: 'tasks_not_found' } };

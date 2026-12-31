@@ -19,6 +19,7 @@
 //   PLANTS_GITHUB_PATH  植物の水やりのファイルのパス（任意。既定 plants.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   CATS_GITHUB_PATH    猫の世話のファイルのパス（任意。既定 cats.md。リポジトリ・ブランチ・トークンはタスクと同じ）
 //   FOOD_GITHUB_PATH    猫の食べたフードの量のファイルのパス（任意。既定 cat-food.md。読むだけ）
+//   WIKI_GITHUB_PATH    家のメモ（Wiki タブ）のファイルのパス（任意。既定 wiki.md。/api/wiki が読み書きする）
 //   WEATHER_LAT / WEATHER_LON  天気を出す場所の緯度・経度（任意。ダッシュボードの天気。予報は Open-Meteo、いまの気温と雨は気象庁のアメダス）
 //   AMEDAS_STATION      いまの気温と雨に使うアメダスの観測所の番号（任意。既定は WEATHER_LAT/LON にいちばん近い観測所）
 //
@@ -295,6 +296,11 @@ export function plantsConfig(env) { return githubFileConfig(env, env.PLANTS_GITH
 export function catsConfig(env) { return githubFileConfig(env, env.CATS_GITHUB_PATH || 'cats.md'); }
 // 猫の食べたフードの量のファイル（Claude Duet が書く。ボードは読むだけ）
 export function foodConfig(env) { return githubFileConfig(env, env.FOOD_GITHUB_PATH || 'cat-food.md'); }
+// 家のメモ（Wiki タブ）のファイル。まだなければ、最初に保存したときに作る
+export function wikiConfig(env) {
+  const cfg = githubFileConfig(env, env.WIKI_GITHUB_PATH || 'wiki.md');
+  return cfg && !cfg.error ? { ...cfg, allowMissing: true } : cfg;
+}
 function githubFileConfig(env, filePath) {
   const repo = (env.TASKS_GITHUB_REPO || '').trim();
   if (!repo) return null; // 未設定なら画面に「設定すると出ます」とだけ出す
@@ -317,6 +323,46 @@ async function remember(key, cfg, value) { await (await fileStore(key, cfg)).put
 export function rememberTasks(value, cfg) { return remember('tasks', cfg, value); }
 export function rememberPlants(value, cfg) { return remember('plants', cfg, value); }
 export function rememberCats(value, cfg) { return remember('cats', cfg, value); }
+
+/* ---------- 家のメモ（wiki.md） ---------- */
+// 例:
+//   # 家のメモ
+//   ## Wi-Fi
+//   SSID: home-5g
+//   パスワード: abcd1234
+//   ## レシピ
+//   [Notion のレシピ一覧](https://www.notion.so/...)
+// 「## 見出し」1つが1枚のページ（カード）。中身は次の見出しまでの行そのまま。「# 」の大見出しと、最初の「## 」より前は読まない。
+// コードブロックの中の「## 」は見出しにしない。
+// 返すもの: { pages: [{ title, body, line: 見出しの行, next: 次の見出しの行（なければ行数） }] }
+export function parseWiki(text) {
+  const lines = splitLines(text || '');
+  const pages = [];
+  let cur = null, inCode = false;
+  const close = (i) => {
+    if (!cur) return;
+    const body = cur.rows;
+    while (body.length && !body[0].trim()) body.shift();
+    while (body.length && !body[body.length - 1].trim()) body.pop();
+    pages.push({ title: cur.title, body: body.join('\n'), line: cur.line, next: i });
+    cur = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) inCode = !inCode;
+    else if (!inCode) {
+      const h = /^(#{1,2})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (h) {
+        close(i);
+        if (h[1] === '##') cur = { title: h[2], line: i, rows: [] };
+        continue;
+      }
+    }
+    if (cur) cur.rows.push(line);
+  }
+  close(lines.length);
+  return { pages };
+}
 
 function getTasks(env, fresh) { return getGithubFile(tasksConfig(env), 'tasks', parseTasks, fresh); }
 function getPlants(env, fresh) { return getGithubFile(plantsConfig(env), 'plants', parseCare, fresh); }

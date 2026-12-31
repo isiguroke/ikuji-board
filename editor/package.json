@@ -1,0 +1,17 @@
+{
+  "name": "ikuji-board-wiki-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild wiki-editor.js --bundle --minify --format=iife --global-name=WikiEditor --target=es2020,safari14 --charset=utf8 --outfile=../wiki-editor.js"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.33.0",
+    "@tiptap/extensions": "3.33.0",
+    "@tiptap/pm": "3.33.0",
+    "@tiptap/starter-kit": "3.33.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

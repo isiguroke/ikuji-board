@@ -436,13 +436,13 @@ body.inline-edit { cursor:pointer; -webkit-tap-highlight-color:transparent } /* 
 #refresh.busy svg { animation:spin 900ms linear infinite }
 @keyframes spin { to { transform:rotate(360deg) } }
 .p-add svg, .p-icon svg { width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:3.5; stroke-linecap:round }
-#task-menu:focus { outline:none }
-#task-menu { position:fixed; inset:auto; margin:0; padding:6px; width:min(12em,90vw); background:var(--face); color:var(--ink); border:1px solid var(--line-2); border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.16); font-size:max(16px,var(--fs)) }
-#task-menu::backdrop { background:transparent }
-#task-menu button, #edit-list button { display:flex; align-items:center; gap:12px; padding:10px 12px; width:100%; min-height:44px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere }
-#task-menu button:disabled { opacity:.4; cursor:default }
-#task-menu button:enabled:hover, #edit-list button:hover { background:var(--line) }
-#task-menu svg { width:1.2em; height:1.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#task-menu:focus, #wiki-menu:focus { outline:none }
+#task-menu, #wiki-menu { position:fixed; inset:auto; margin:0; padding:6px; width:min(12em,90vw); background:var(--face); color:var(--ink); border:1px solid var(--line-2); border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.16); font-size:max(16px,var(--fs)) }
+#task-menu::backdrop, #wiki-menu::backdrop { background:transparent }
+#task-menu button, #wiki-menu button, #edit-list button { display:flex; align-items:center; gap:12px; padding:10px 12px; width:100%; min-height:44px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere }
+#task-menu button:disabled, #wiki-menu button:disabled { opacity:.4; cursor:default }
+#task-menu button:enabled:hover, #wiki-menu button:enabled:hover, #edit-list button:hover { background:var(--line) }
+#task-menu svg, #wiki-menu svg { width:1.2em; height:1.2em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 #edit-list { max-height:60vh; overflow-y:auto; margin:0 -8px }
 #edit-list .subtask { padding-left:32px; color:var(--muted) }
 
@@ -451,6 +451,82 @@ body.inline-edit { cursor:pointer; -webkit-tap-highlight-color:transparent } /* 
 .p-shop .p-add, .plants .p-add { margin-left:auto }
 #shop-list { columns:3; column-gap:calc(var(--gap) * 2); column-fill:auto }
 #shop-list > li { break-inside:avoid }
+
+/* Wiki: 「## 見出し」1つが1枚のカード */
+.wiki { font-size:var(--fs); grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; overflow-y:auto; overscroll-behavior:contain }
+.wiki-list { columns:2; column-gap:var(--gap) } /* 植物・ねこと同じ2列。高さのちがうカードを上から詰める */
+.wiki-list > .panel { display:inline-flex; vertical-align:top; width:100%; break-inside:avoid; margin-bottom:var(--gap) } /* inline-flex: ふつうの箱だと、Safari で左の列の最後の余白が右の列の頭に出る */
+/* 行の送りは、文・箇条書き・表のどれも 2.4em（植物・ねこの一覧と同じ）。空行と小見出しの前だけ広くあける */
+.wiki-page .p-title { margin-bottom:1.25em; white-space:normal; overflow-wrap:anywhere }
+.wiki-body { min-width:0; display:flex; flex-direction:column; gap:.8em; line-height:1.6; line-break:strict; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
+.wiki-body :is(p, ul, pre, h3) { margin:0 }
+.wiki-body ul { padding-left:1.25em }
+.wiki-body li + li { margin-top:.8em }
+.wiki-body .wiki-gap { margin-top:.625em } /* 中身の空行: 段落の切れ目 */
+.wiki-body li::marker { color:var(--muted) }
+/* 「### 小見出し」は、タスクのグループ名と同じ形（小さい字の右に細い線） */
+.wiki-body h3, .wiki-body h3.wiki-gap { display:flex; align-items:center; gap:.75em; margin-top:1.25em; font-size:var(--fs-s); font-weight:600; line-height:1.5; color:var(--ink-2) }
+.wiki-body h3::after { content:""; flex:1; height:1px; background:var(--line-2) }
+.wiki-body h3:first-child { margin-top:0 }
+.wiki-body a { color:var(--ink); text-decoration:underline; text-decoration-color:var(--muted); text-underline-offset:.2em }
+.wiki-body a:focus-visible { outline:2px solid var(--ink); outline-offset:2px; border-radius:4px }
+.wiki-body pre { padding:.75em 1em; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:var(--fs-s); white-space:pre-wrap; background:var(--well); border-radius:8px }
+.wiki-body img { display:block; width:100%; height:auto; border-radius:8px; background:var(--well) }
+.wiki-photo { display:block; align-self:flex-start; padding:0; border:0; background:none; cursor:zoom-in; -webkit-tap-highlight-color:transparent }
+.wiki-photo:focus-visible { outline:2px solid var(--ink); outline-offset:2px; border-radius:8px }
+/* 画像を押したとき: 画面いっぱいに出す。どこを押しても閉じる */
+#wiki-view { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:#000; cursor:zoom-out }
+#wiki-view img { display:block; width:100%; height:100%; object-fit:contain }
+/* 画像の右上の「×」。編集画面で画像を消すボタンと、大きく見る画面を閉じるボタンで同じ形 */
+.wiki-edit .edit-photo button, #wiki-view button { position:absolute; top:4px; right:4px; display:grid; place-items:center; width:44px; height:44px; padding:0; color:#fff; background:none; border:0; cursor:pointer; -webkit-tap-highlight-color:transparent }
+:is(.edit-photo, #wiki-view) button::before { content:""; position:absolute; inset:6px; border-radius:999px; background:rgba(0,0,0,.6) }
+.wiki-edit .edit-photo svg, #wiki-view svg { position:relative; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+#wiki-view button { top:calc(4px + env(safe-area-inset-top,0px)); right:calc(4px + env(safe-area-inset-right,0px)) }
+#wiki-view button::before { background:rgba(64,64,64,.8) } /* 黒い地の上でも丸が見えるように */
+#wiki-view:focus { outline:none }
+.wiki-empty { margin:0; color:var(--muted); font-size:var(--fs-s); line-height:1.6 }
+/* 編集画面: しずかなインターネットの編集画面と同じ形。上の左に「×」、右に「保存する」、下に浮いた丸い道具入れ、あとは題と本文だけ */
+.wiki-write { position:fixed; inset:0; z-index:5; overflow-y:auto; overscroll-behavior:contain; background:var(--face); color:var(--ink); font-size:max(16px, var(--fs)); -webkit-overflow-scrolling:touch }
+.wiki-write[hidden], .wiki-write [hidden] { display:none }
+.wiki-write button { font:inherit; color:var(--ink-2); background:none; border:0; border-radius:999px; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.wiki-write svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+.write-bar { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:8px; min-height:56px; padding:env(safe-area-inset-top,0px) 12px 0; background:var(--face) }
+.write-bar #wiki-cancel { flex:none; display:grid; place-items:center; width:44px; height:44px }
+.write-bar #wiki-submit { flex:none; height:36px; padding:0 16px; font-size:14px; border:1px solid var(--line-2); transition:background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease) }
+.write-bar #wiki-submit[data-dirty=true] { color:var(--bg); background:var(--ink); border-color:var(--ink) } /* 保存していない変更があるとき */
+.write-bar .msg { flex:1; min-width:0; font-size:13px; line-height:1.4; color:var(--over-ink) }
+.wiki-tools { position:sticky; top:calc(60px + env(safe-area-inset-top,0px)); z-index:1; display:flex; gap:4px; width:fit-content; margin:4px auto 0; padding:4px 10px; background:var(--face); border-radius:999px; box-shadow:0 0 0 1px var(--line-2), 0 6px 20px rgba(0,0,0,.08) }
+.wiki-tools button { display:grid; place-items:center; width:44px; height:40px; padding:0 }
+.wiki-tools button[aria-pressed=true] { color:var(--ink); background:var(--line-2) }
+.wiki-tools button:disabled { opacity:.35; cursor:default }
+/* スマホで書きながら下へ送っているあいだは、上の帯と道具入れをしまう */
+.write-bar, .wiki-tools { transition:transform 220ms var(--ease), visibility 220ms }
+.wiki-write.away :is(.write-bar, .wiki-tools) { visibility:hidden; transform:translateY(calc(-130px - env(safe-area-inset-top,0px))) }
+@media (prefers-reduced-motion:reduce) { .write-bar, .wiki-tools { transition:none } }
+.write-sheet { box-sizing:border-box; width:min(640px, 100%); margin:0 auto; padding:40px 20px 96px }
+.write-sheet textarea { display:block; width:100%; margin:0; padding:0; font:inherit; color:var(--ink); background:none; border:0; border-radius:0; outline:none; resize:none; caret-color:var(--ink); -webkit-user-select:text; user-select:text }
+.write-sheet textarea::placeholder { color:var(--muted); opacity:.75 }
+.write-sheet #wiki-title { font-size:1.25em; font-weight:600; line-height:1.6; overflow:hidden }
+.write-sheet #wiki-text { min-height:45vh; line-height:1.8 }
+.write-body { margin-top:28px }
+.wiki-edit { display:block; min-height:45vh; outline:none; line-height:1.8; white-space:pre-wrap; caret-color:var(--ink) }
+.wiki-edit > * + * { margin-top:.5em !important }
+.wiki-edit > * + h3 { margin-top:1.25em !important }
+.wiki-edit h3 { font-size:.875em }
+.wiki-edit .edit-photo { position:relative; -webkit-user-select:none; user-select:none }
+.wiki-edit .edit-photo.ProseMirror-selectednode img { outline:2px solid var(--ink); outline-offset:2px }
+.wiki-edit li + li { margin-top:.4em }
+.wiki-edit p.is-editor-empty:first-child::before { content:attr(data-placeholder); float:left; height:0; color:var(--muted); opacity:.75; pointer-events:none }
+#wiki-menu #wiki-menu-delete { color:var(--over-ink) }
+.wiki-page .p-add { margin-left:auto }
+/* 見出しを長押しして並べ替え: そのあいだは、どのカードも見出しの1行にたたむ */
+.wiki-page .p-title { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none }
+.wiki-list.sorting > .panel { margin-bottom:8px; padding-block:.875em }
+.wiki-list.sorting .p-title { margin:0 }
+.wiki-list.sorting :is(.wiki-body, .wiki-empty, .p-add), .wiki-page.drag-away { display:none }
+.wiki-list.sorting > .wiki-hole { display:inline-block; vertical-align:top; width:100%; break-inside:avoid; margin-bottom:8px; background:var(--line); border-radius:var(--radius) }
+.wiki-ghost { margin-inline:min(0px, var(--inset) - .75em); padding:.875em max(.75em, var(--inset)); font-size:1.125em; font-weight:600; line-height:1.375; overflow-wrap:anywhere }
+.wiki-page[data-i] { cursor:pointer; -webkit-tap-highlight-color:transparent }
 
 /* 植物・ねこ: 左に「みずやり」「いまやる」、右に「これから」の2枚のカード */
 .plants { font-size:var(--fs); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gap) }
@@ -662,7 +738,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   header { row-gap:40px } /* 日付とタブの間（画面の上の端と日付の間、タブと最初の欄の間と同じ） */
   /* スクロールする欄は左右に .75em・上に .5em だけ広げる。リストの左右のはみ出し（フォーカスの枠・期限の札）と
      見出しの「…」ボタンの上を欠けさせず、横にはみ出して指で左右に動いてしまわないように */
-  #v-board, .dash, .plants { margin:-.5em -.75em 0; padding:.5em .75em 0; overflow-x:hidden; touch-action:pan-y }
+  #v-board, .dash, .plants, .wiki { margin:-.5em -.75em 0; padding:.5em .75em 0; overflow-x:hidden; touch-action:pan-y }
+  .wiki { scrollbar-width:none; -webkit-overflow-scrolling:touch }
+  .wiki::-webkit-scrollbar { display:none }
+  .wiki-list { columns:1 }
+  .wiki-list > .panel { margin-bottom:48px }
+  .wiki .panel { overflow:visible }
+
+
 
   /* ねこ・植物も、ダッシュボードと同じく画面ごと縦にスクロールし、欄の高さで行を途中で切らずに全部出す */
   .plants { grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start;
@@ -677,6 +760,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 }
 
 @media (max-width: 600px) {
+  /* タブが5つあると幅に入らないので、狭い画面では端から端まで均等に並べる */
+  .tabs { justify-content:space-between; gap:.5em }
   .screen {
     /* ホーム画面から開くと、画面の上の端（時刻・電池の下あたり）がぼかされるので、日付をその下まで下げる */
     padding-top:calc(40px + env(safe-area-inset-top,0px));
@@ -731,6 +816,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
       <button type="button" role="tab" id="tab-board" data-view="board" aria-controls="v-board" aria-selected="true">こども</button>
       <button type="button" role="tab" id="tab-cats" data-view="cats" aria-controls="v-cats" aria-selected="false" tabindex="-1">ねこ</button>
       <button type="button" role="tab" id="tab-plants" data-view="plants" aria-controls="v-plants" aria-selected="false" tabindex="-1">植物</button>
+      <button type="button" role="tab" id="tab-wiki" data-view="wiki" aria-controls="v-wiki" aria-selected="false" tabindex="-1">Wiki</button>
     </nav>
     <div class="date"><button type="button" class="p-icon" id="refresh" aria-label="読み直す" title="読み直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button><span class="chip" id="demo-chip" hidden>デモ</span><span id="date"></span><span id="age" hidden></span></div>
   </header>
@@ -862,6 +948,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     </section>
   </div>
 
+  <div class="view wiki" id="v-wiki" role="tabpanel" aria-labelledby="tab-wiki" hidden>
+    <div class="wiki-list" id="wiki-list"></div>
+  </div>
+
   <footer><div class="notice" id="notice" hidden></div></footer>
 </div>
 
@@ -922,6 +1012,39 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     <div class="msg" id="add-msg"></div>
     <div class="row">
       <button type="submit" class="primary" id="add-submit">追加</button>
+    </div>
+  </form>
+</div>
+
+<dialog id="wiki-menu" aria-label="ページの操作" tabindex="-1">
+  <button type="button" id="wiki-menu-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>編集</button>
+  <button type="button" id="wiki-menu-add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>追加</button>
+  <button type="button" id="wiki-menu-delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>削除</button>
+</dialog>
+<dialog id="wiki-view" aria-label="画像" tabindex="-1"><img alt=""><button type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></dialog>
+<div class="wiki-write" id="wiki-box" role="dialog" aria-modal="true" aria-labelledby="wiki-head" hidden>
+  <form id="wiki-form" autocomplete="off">
+    <h2 class="sr-only" id="wiki-head">ページを追加</h2>
+    <div class="write-bar">
+      <button type="button" id="wiki-cancel" aria-label="閉じる" title="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="msg" id="wiki-msg" role="alert"></div>
+      <button type="submit" id="wiki-submit" data-dirty="false">保存する</button>
+    </div>
+    <div class="wiki-tools" id="wiki-tools" role="toolbar" aria-label="本文の道具">
+      <button type="button" data-run="heading" aria-label="小見出し" title="小見出し"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5v14M6 12h12"/></svg></button>
+      <button type="button" data-run="list" aria-label="リスト" title="リスト"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+      <button type="button" data-run="link" aria-label="リンクをつける" title="リンクをつける"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
+      <button type="button" data-run="image" aria-label="画像を入れる" title="画像を入れる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM20 15l-4-4L6.5 20M9 9h.01"/></svg></button>
+      <button type="button" data-run="undo" aria-label="元に戻す" title="元に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button type="button" data-run="redo" aria-label="やり直す" title="やり直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    </div>
+    <div class="write-sheet">
+      <textarea id="wiki-title" rows="1" maxlength="40" enterkeyhint="next" placeholder="見出し" aria-label="見出し"></textarea>
+      <div class="write-body">
+        <div id="wiki-editor"></div>
+        <input type="file" id="wiki-file" accept="image/*" multiple hidden>
+        <textarea id="wiki-text" rows="9" maxlength="5000" placeholder="本文を書く" aria-label="本文" hidden></textarea>
+      </div>
     </div>
   </form>
 </div>
@@ -1273,6 +1396,9 @@ function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval 
 
 if (isAquos){
   document.getElementById('refresh').hidden = true;
+  // Wiki（Wi-Fi のパスワードなど）は、来た人にも見えるテレビには出さない
+  document.getElementById('tab-wiki').remove();
+  document.getElementById('v-wiki').remove();
   // リモコンの上下移動も表示順になるよう、カード自体を移動する。
   var tvDash = document.getElementById('v-dash');
   tvDash.classList.add('aquos');
@@ -3023,12 +3149,594 @@ $('#weather').addEventListener('wheel', function(e){
   strip.scrollLeft += e.deltaY; e.preventDefault();
 }, { passive:false });
 
+/* ---------- 家のメモ（Wiki） ---------- */
+// family-tasks の wiki.md。「## 見出し」1つが1枚のカード（/api/wiki が読み書きする）。
+// パスワードなども入るので /api/data とは別に、Wiki タブを開いたときだけ読む。テレビではタブごと出さない。
+var wiki = null, wikiErr = '', wikiLoading = false, wikiAt = 0, wikiEditing = null, wikiSaving = false, wikiFrom = null, wikiWrites = 0;
+var WIKI_ERR = { wiki_no_title:'見出しを入れてください', wiki_title_long:'見出しは40字までにしてください', wiki_bad_title:'見出しの頭に # は使えません',
+  wiki_body_long:'中身は5000字までにしてください', wiki_bad_body:'「# 」「## 」で始まる行と、閉じていない ``` は使えません',
+  wiki_duplicate:'同じ見出しのページがもうあります', wiki_tv:'テレビでは開けません', wiki_bad_image:'この画像は保存できません。小さくするか、別の画像で試してください' };
+// 削除を書いているあいだのページの見出し。画面からは先に消しておく（wiki.pages からは、書けてから消える）
+var wikiGone = [];
+function wikiShown(){ return wiki.pages.filter(function(p){ return wikiGone.indexOf(p.title) < 0; }); }
+function wikiTitles(){ return wikiShown().map(function(p){ return p.title; }); }
+function wikiError(code, status, verb){
+  return WIKI_ERR[code] || TASK_WRITE_ERR[code] || TASK_ERR[code] || ERR[code] || (verb + 'できませんでした（' + (code || status) + '）');
+}
+function loadWiki(force, keepErr){
+  if (isDemo){ if (!wiki) wiki = demoWiki(); renderWiki(); return; }
+  if (wikiLoading || (!force && wiki && Date.now() - wikiAt < 60 * 1000)){ renderWiki(); return; }
+  wikiLoading = true; renderWiki();
+  var writes = wikiWrites;
+  fetch('api/wiki', { credentials:'same-origin', cache:'no-store', redirect:'manual' })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') throw new Error('ログインの期限が切れました。ページを再読み込みしてログインしてください');
+      if ((res.headers.get('content-type') || '').indexOf('application/json') < 0) throw new Error('Cloudflare 版のページで開いてください');
+      return res.json().then(function(j){
+        if (!res.ok || !j.wiki) throw new Error(wikiError(j && j.error && j.error.code, res.status, '読み込み'));
+        if (writes === wikiWrites && !wikiOrdering){ wiki = j.wiki; wikiAt = Date.now(); if (!keepErr) wikiErr = ''; }
+      });
+    })
+    .catch(function(e){ wikiErr = e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : '通信できませんでした'; })
+    .then(function(){ wikiLoading = false; renderWiki(); });
+}
+
+// ↓ ここから「wiki:end」までは、編集の欄（editor/）とテスト（tests/wiki-editor.mjs）も同じものを使う
+// 中身の1行 → [{ text, href?, bold? }]。リンク（[文字](URL) と URL そのまま）と **太字** だけ。ほかは字のまま
+var WIKI_INLINE = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"'）」]+)|\*\*([^*]+)\*\*/g;
+function wikiTokens(text){
+  var out = [], at = 0, m;
+  WIKI_INLINE.lastIndex = 0;
+  while ((m = WIKI_INLINE.exec(text))){
+    if (m.index > at) out.push({ text:text.slice(at, m.index) });
+    out.push(m[4] != null ? { text:m[4], bold:true } : { text:m[1] || m[3], href:m[2] || m[3] });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text:text.slice(at) });
+  return out;
+}
+// 中身 → [{ type, gap, … }]。gap は前に空行があるかたまり
+//   code { text }・list { items }・heading { text }・image { name }・text { text }
+// 画像は1行に1枚。名前に幅と高さが入っている（読み込む前から場所をあけておくため）
+var WIKI_IMAGE = /^!\[[^\]]*\]\(wiki-images\/([a-z0-9]{6,24}-[1-9]\d{0,3}x[1-9]\d{0,3}\.jpg)\)$/;
+function wikiBlocks(text){
+  var out = [], lines = text.split('\n'), i = 0, gap = false, m;
+  function put(b){ b.gap = gap; gap = false; out.push(b); }
+  while (i < lines.length){
+    var line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)){
+      var code = [];
+      for (i++; i < lines.length && !/^\s*(```|~~~)/.test(lines[i]); i++) code.push(lines[i]);
+      i++; put({ type:'code', text:code.join('\n') });
+      continue;
+    }
+    if (!line.trim()){ gap = out.length > 0; i++; continue; }
+    if (/^\s*[-*+]\s+/.test(line)){
+      var items = [];
+      for (; i < lines.length && (m = /^\s*[-*+]\s+(.*)$/.exec(lines[i])); i++) items.push(m[1]);
+      put({ type:'list', items:items });
+      continue;
+    }
+    if ((m = /^#{3,6}\s+(.*?)\s*#*$/.exec(line))){ put({ type:'heading', text:m[1] }); i++; continue; }
+    if ((m = WIKI_IMAGE.exec(line.trim()))){ put({ type:'image', name:m[1] }); i++; continue; }
+    put({ type:'text', text:line.trim() }); i++;
+  }
+  return out;
+}
+// wiki:end
+function wikiInline(box, text){
+  wikiTokens(text).forEach(function(t){
+    var el;
+    if (t.bold){ el = document.createElement('strong'); el.textContent = t.text; }
+    else if (t.href){ el = document.createElement('a'); el.href = t.href; el.textContent = t.text; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+    else el = document.createTextNode(t.text);
+    box.appendChild(el);
+  });
+}
+// 画像。まだ送っていないもの・いま送ったものは手元のデータ（wikiPhotos）から、ほかは /api/wiki から
+// box は画像を入れる箱。画像と同じ大きさにする（押せるところや「×」の場所が画像とずれないように）
+var wikiPhotos = {};
+function wikiImage(name, box){
+  var img = document.createElement('img'), m = /-(\d+)x(\d+)\.jpg$/.exec(name), w = +m[1], h = +m[2];
+  img.width = w; img.height = h; img.alt = '画像'; img.decoding = 'async'; img.draggable = false;
+  img.style.aspectRatio = w + ' / ' + h;
+  box.style.width = 'min(100%, ' + w + 'px, ' + (24 * w / h).toFixed(2) + 'em)'; // 縦長の写真は、高さを 24em までに
+  img.src = wikiPhotos[name] ? wikiPhotos[name].url : 'api/wiki?image=' + name;
+  box.appendChild(img);
+}
+// 中身 → 段落・箇条書き・小見出し・コード。空行のあとに始まるかたまりには、段落の切れ目の余白をつける
+function wikiBody(text){
+  var out = document.createElement('div');
+  out.className = 'wiki-body';
+  wikiBlocks(text).forEach(function(b){
+    var el;
+    if (b.type === 'code'){ el = document.createElement('pre'); el.textContent = b.text; }
+    else if (b.type === 'list'){
+      el = document.createElement('ul');
+      b.items.forEach(function(t){ var li = document.createElement('li'); wikiInline(li, t); el.appendChild(li); });
+    }
+    else if (b.type === 'image'){
+      el = document.createElement('button'); el.type = 'button'; el.className = 'wiki-photo'; el.setAttribute('aria-label', '画像を大きく見る');
+      wikiImage(b.name, el);
+    }
+    else { el = document.createElement(b.type === 'heading' ? 'h3' : 'p'); wikiInline(el, b.text); }
+    if (b.gap) el.classList.add('wiki-gap');
+    out.appendChild(el);
+  });
+  return out;
+}
+var DOTS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.01M12 12h.01M20 12h.01"/></svg>';
+function renderWiki(){
+  var list = $('#wiki-list'), box = $('#v-wiki');
+  if (!list || wikiDrag) return;
+  var top = box.scrollTop;
+  list.textContent = '';
+  // i は wiki.pages の何番目か（ページがまだないときのカードは -1 で、「…」は追加だけ）
+  function card(title, i){
+    var sec = document.createElement('section'), h = document.createElement('h2'), name = document.createElement('span'), b = document.createElement('button');
+    sec.className = 'panel wiki-page';
+    h.className = 'p-title'; h.id = 'wiki-h-' + i; sec.setAttribute('aria-labelledby', h.id);
+    if (i >= 0) sec.setAttribute('data-i', i);
+    name.textContent = title;
+    b.type = 'button'; b.className = 'p-add'; b.innerHTML = DOTS_SVG;
+    b.setAttribute('aria-label', i < 0 ? 'Wiki の操作' : '「' + title + '」の操作');
+    b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-controls', 'wiki-menu');
+    h.append(name, b); sec.appendChild(h); list.appendChild(sec);
+    return sec;
+  }
+  function note(text, box){ var p = document.createElement('p'); p.className = 'wiki-empty'; p.textContent = text; (box || list).appendChild(p); }
+  if (!wiki){
+    if (wikiLoading) for (var i = 0; i < 2; i++){ var sk = document.createElement('section'); sk.className = 'panel'; sk.innerHTML = '<div class="skeleton-row" aria-hidden="true"></div><div class="skeleton-row" aria-hidden="true"></div>'; list.appendChild(sk); }
+    else note(wikiErr || '読み込めません');
+    return;
+  }
+  if (wikiErr){ note(wikiErr); list.lastChild.setAttribute('role', 'alert'); }
+  if (!wikiShown().length) note('Wi-Fi や宅配ボックスの番号など、家のことをまとめておけます', card('Wiki', -1));
+  wiki.pages.forEach(function(p, i){
+    if (wikiGone.indexOf(p.title) >= 0) return;
+    var sec = card(p.title, i);
+    if (p.body) sec.appendChild(wikiBody(p.body));
+  });
+  box.scrollTop = top;
+}
+function wikiAtTitle(title){ return wiki ? wiki.pages.map(function(p){ return p.title; }).indexOf(title) : -1; }
+function wikiCardAt(i){ return $('#wiki-list .wiki-page[data-i="' + i + '"]'); }
+
+/* 「…」のメニュー（ほかのタブと同じ形）: 編集・追加・削除 */
+var wikiMenu = $('#wiki-menu'), wikiMenuPage = null;
+closeOnBackdrop(wikiMenu, function(){ wikiMenu.close(); });
+function placeWikiMenu(){
+  if (!wikiMenu.open || !wikiFrom) return;
+  var r = wikiFrom.getBoundingClientRect(), h = wikiMenu.offsetHeight;
+  wikiMenu.style.left = Math.max(8, r.right - wikiMenu.offsetWidth) + 'px';
+  wikiMenu.style.top = Math.max(8, r.bottom + h + 16 <= innerHeight ? r.bottom + 8 : r.top - h - 8) + 'px';
+}
+window.addEventListener('resize', placeWikiMenu);
+function openWikiMenu(page, from, byKey){
+  wikiMenuPage = page; wikiFrom = from;
+  $('#wiki-menu-edit').disabled = $('#wiki-menu-delete').disabled = !page;
+  wikiMenu.setAttribute('aria-label', from.getAttribute('aria-label'));
+  wikiMenu.showModal(); placeWikiMenu();
+  // 指・マウスで開いたときは、ボタンに枠が出ないようメニュー自体に置く（#task-menu と同じ）
+  if (!byKey) wikiMenu.focus(); else $(page ? '#wiki-menu-edit' : '#wiki-menu-add').focus();
+}
+wikiMenu.onkeydown = function(e){
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  var items = Array.prototype.filter.call(wikiMenu.querySelectorAll('button'), function(x){ return !x.disabled; }), at = items.indexOf(document.activeElement);
+  if (items.length) items[at < 0 ? 0 : (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+};
+$('#wiki-menu-edit').onclick = function(){ wikiMenu.close(); openWiki(wikiMenuPage); };
+$('#wiki-menu-add').onclick = function(){ wikiMenu.close(); openWiki(null); };
+// 押したらすぐカードを消して、下に「元に戻す」を出す（タスクの完了と同じ）
+$('#wiki-menu-delete').onclick = function(){
+  var page = wikiMenuPage;
+  wikiMenu.close();
+  if (!page || wikiGone.indexOf(page.title) >= 0) return;
+  var titles = wikiTitles(), after = titles.slice(titles.indexOf(page.title) + 1); // 戻すときの場所: このどれかの手前
+  var undo = offerUndo('「' + page.title + '」を削除');
+  wikiGone.push(page.title); wikiErr = '';
+  renderWiki();
+  postWiki({ action:'delete', originals:[{ line:page.line, title:page.title, body:page.body }] }, function(){
+    return { pages:wiki.pages.filter(function(p){ return p.title !== page.title; }) };
+  }).then(function(r){
+    wikiGone.splice(wikiGone.indexOf(page.title), 1);
+    if (r.err) wikiFail(r.code === 'conflict' ? '「' + page.title + '」はほかの端末で書き換えられていたので、削除していません' : '「' + page.title + '」を削除できませんでした。' + r.err);
+    else renderWiki();
+    undo.set(r.err ? null : function(){ restoreWiki(page, after); });
+  });
+};
+function wikiFail(text){ wikiErr = text; renderWiki(); $('#v-wiki').scrollTop = 0; }
+// 消したページを、元の場所に戻す
+function restoreWiki(page, after){
+  var now = wikiTitles(), before = after.filter(function(t){ return now.indexOf(t) >= 0; })[0];
+  wikiErr = '';
+  postWiki({ action:'restore', title:page.title, body:page.body, before:before }, function(){
+    var pages = wiki.pages.slice(), at = wikiAtTitle(before);
+    pages.splice(at < 0 ? pages.length : at, 0, page);
+    return { pages:pages };
+  }).then(function(r){
+    if (!r.err){ renderWiki(); return; }
+    wikiFail('「' + page.title + '」を元に戻せませんでした。' + r.err);
+    // 中身をなくさないよう、もう一度戻せるようにする
+    if (r.code !== 'wiki_duplicate') offerUndo('「' + page.title + '」を戻せませんでした').set(function(){ restoreWiki(page, after); });
+  });
+}
+
+/* 見出しを長押しして、カードを並べ替える（持ち上げ方はタスクの並べ替えと同じ）。落とすとすぐ書く */
+var wikiPress = null, wikiDrag = null, wikiDragEnded = 0, wikiOrder = null, wikiOrdering = false;
+if ($('#wiki-list')) $('#wiki-list').addEventListener('pointerdown', function(e){
+  var h = e.target.closest('.p-title'), sec = h && h.closest('.wiki-page[data-i]');
+  if (!sec || e.target.closest('.p-add') || wikiDrag || wikiSaving || wikiShown().length < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  clearWikiPress();
+  wikiPress = { sec:sec, x:e.clientX, y:e.clientY, id:e.pointerId, mouse:e.pointerType === 'mouse', timer:null };
+  if (!wikiPress.mouse) wikiPress.timer = setTimeout(function(){ if (wikiPress) startWikiDrag(wikiPress.x, wikiPress.y); }, 450);
+});
+function clearWikiPress(){ if (wikiPress) clearTimeout(wikiPress.timer); wikiPress = null; }
+document.addEventListener('pointermove', function(e){
+  if (wikiDrag){ if (e.pointerId === wikiDrag.id){ e.preventDefault(); moveWikiDrag(e.clientX, e.clientY); } return; }
+  if (!wikiPress || e.pointerId !== wikiPress.id) return;
+  var dx = e.clientX - wikiPress.x, dy = e.clientY - wikiPress.y;
+  if (dx * dx + dy * dy <= 64) return;
+  if (wikiPress.mouse) startWikiDrag(e.clientX, e.clientY); else clearWikiPress(); // 長押しの前に指が動いたらスクロール
+});
+['pointerup', 'pointercancel'].forEach(function(type){ document.addEventListener(type, function(e){
+  if (wikiDrag && e.pointerId === wikiDrag.id) endWikiDrag(type === 'pointerup');
+  else if (wikiPress && e.pointerId === wikiPress.id) clearWikiPress();
+}); });
+document.addEventListener('touchmove', function(e){ if (wikiDrag) e.preventDefault(); }, { passive:false });
+['contextmenu', 'selectstart'].forEach(function(type){ document.addEventListener(type, function(e){ if (wikiDrag || wikiPress) e.preventDefault(); }); });
+function startWikiDrag(x, y){
+  var p = wikiPress, sec = p.sec, list = $('#wiki-list'), box = $('#v-wiki');
+  clearWikiPress(); clearSelection();
+  if (!sec.isConnected) return;
+  var top = sec.querySelector('.p-title').getBoundingClientRect().top, hole = document.createElement('div'), g = document.createElement('div'), card = document.createElement('div');
+  list.classList.add('sorting');
+  var r = sec.getBoundingClientRect(), titleTop = sec.querySelector('.p-title').getBoundingClientRect().top;
+  box.scrollTop += titleTop - top; // たたんでも、押した見出しが指の下に残るように
+  hole.className = 'wiki-hole'; hole.style.height = r.height + 'px';
+  list.insertBefore(hole, sec); sec.classList.add('drag-away'); // 指の動きを受け続けるよう、元のカードは消さずに隠す
+  g.className = 'drag-ghost'; g.setAttribute('aria-hidden', 'true'); g.style.width = r.width + 'px'; g.style.fontSize = getComputedStyle(list).fontSize;
+  card.className = 'drag-card wiki-ghost'; card.textContent = sec.querySelector('.p-title span').textContent;
+  g.appendChild(card); document.body.appendChild(g);
+  wikiDrag = { sec:sec, hole:hole, ghost:g, id:p.id, dx:p.x - r.left, dy:p.y - top + (titleTop - r.top), frame:0 };
+  wikiErr = '';
+  document.body.classList.add('dragging');
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch(er){}
+  moveWikiDrag(x, y);
+}
+function wikiRows(){ return Array.prototype.filter.call($('#wiki-list').children, function(n){ return n.hasAttribute('data-i') && !n.classList.contains('drag-away'); }); }
+function moveWikiDrag(x, y){
+  var d = wikiDrag, box = $('#v-wiki');
+  d.ghost.style.transform = 'translate(' + Math.round(x - d.dx) + 'px,' + Math.round(y - d.dy) + 'px)';
+  // 指より下にある最初のカードの前へ（2列のときは、指より右の列も「下」とみなす）
+  var rows = wikiRows(), rects = rows.map(function(n){ return n.getBoundingClientRect(); }), ref = null;
+  var left = Math.min.apply(null, rects.map(function(b){ return b.left; })), right = Math.max.apply(null, rects.map(function(b){ return b.right; }));
+  var cx = Math.min(Math.max(x, left), right);
+  for (var i = 0; i < rows.length; i++){
+    var b = rects[i], inCol = cx >= b.left && cx <= b.right;
+    if ((!inCol && b.left > cx) || (inCol && y < b.top + b.height / 2)){ ref = rows[i]; break; }
+  }
+  var next = d.hole.nextElementSibling;
+  while (next && next.classList.contains('drag-away')) next = next.nextElementSibling;
+  if (ref !== next) $('#wiki-list').insertBefore(d.hole, ref);
+  // 上下の端では、送りながら動かす
+  cancelAnimationFrame(d.frame);
+  var v = box.getBoundingClientRect(), edge = y < v.top + 40 ? -1 : y > v.bottom - 40 ? 1 : 0;
+  if (edge) d.frame = requestAnimationFrame(function(){
+    var was = box.scrollTop;
+    box.scrollTop += edge * 8;
+    if (wikiDrag === d && box.scrollTop !== was) moveWikiDrag(x, y);
+  });
+}
+function endWikiDrag(ok){
+  var d = wikiDrag, list = $('#wiki-list'), box = $('#v-wiki'), title = wiki.pages.length && d.sec.querySelector('.p-title span').textContent;
+  cancelAnimationFrame(d.frame);
+  if (!ok) list.insertBefore(d.hole, d.sec);
+  var titles = Array.prototype.filter.call(list.children, function(n){ return n === d.hole || (n.hasAttribute('data-i') && n !== d.sec); })
+    .map(function(n){ return (n === d.hole ? d.sec : n).querySelector('.p-title span').textContent; });
+  var r = d.hole.getBoundingClientRect();
+  d.id = null; wikiDragEnded = Date.now(); // もう指には付いてこない
+  d.ghost.classList.add('settle');
+  d.ghost.style.transform = 'translate(' + Math.round(r.left) + 'px,' + Math.round(r.top) + 'px)';
+  setTimeout(function(){
+    d.ghost.remove(); list.classList.remove('sorting'); document.body.classList.remove('dragging');
+    wikiDrag = null;
+    var moved = ok && titles.join('\n') !== wikiTitles().join('\n');
+    if (moved){ wikiOrder = titles; sortWiki(titles); }
+    renderWiki();
+    // 開いたあとも、落としたカードが同じ高さに見えるように
+    var sec = wikiCardAt(wikiAtTitle(title));
+    if (sec) box.scrollTop += sec.getBoundingClientRect().top - r.top;
+    if (moved) sendWikiOrder();
+  }, MOVE_MS);
+}
+function sortWiki(titles){
+  function at(p){ var i = titles.indexOf(p.title); return i < 0 ? titles.length : i; }
+  wiki.pages = wiki.pages.slice().sort(function(a, b){ return at(a) - at(b); });
+}
+// 並びを書く。書いているあいだにまた動かしたら、終わってから続けて書く
+function sendWikiOrder(){
+  if (wikiOrdering || !wikiOrder) return;
+  var titles = wikiOrder = wikiTitles(); // sortWiki で並べたあとの、いまあるページ（途中で消した・戻したものも合わせる）
+  wikiOrdering = true;
+  postWiki({ action:'order', titles:titles }, function(){ return wiki; }).then(function(r){
+    wikiOrdering = false;
+    if (!r.err && wikiOrder !== titles){ sortWiki(wikiOrder); renderWiki(); sendWikiOrder(); return; }
+    wikiOrder = null;
+    if (r.err){ wikiErr = r.code === 'conflict' ? 'ほかの端末で変わっていたので、並べ替えていません。もう一度動かしてください' : '並べ替えを保存できませんでした。' + r.err; if (r.code !== 'conflict') loadWiki(true, true); }
+    renderWiki();
+  });
+}
+
+/* 編集画面: カードの字を押すと、押したところから書ける */
+// 押したのは中身の何字目か（空白を除く。chars 字目のうしろ、before なら次の字の前）。字の上でなければ null
+function wikiCharAt(body, e){
+  var node, at;
+  if (document.caretPositionFromPoint){ var c = document.caretPositionFromPoint(e.clientX, e.clientY); if (c){ node = c.offsetNode; at = c.offset; } }
+  else if (document.caretRangeFromPoint){ var g = document.caretRangeFromPoint(e.clientX, e.clientY); if (g){ node = g.startContainer; at = g.startOffset; } }
+  if (!node || node.nodeType !== 3 || !body.contains(node)) return null;
+  var range = document.createRange();
+  range.setStart(body, 0); range.setEnd(node, at);
+  return { chars:range.toString().replace(/\s/g, '').length, before:at === 0 };
+}
+if ($('#wiki-list')) $('#wiki-list').addEventListener('click', function(e){
+  var sec = e.target.closest('.wiki-page'), b = e.target.closest('.p-add'), sel = window.getSelection();
+  if (!sec || wikiSaving || !wiki || Date.now() - wikiDragEnded < 500) return; // 並べ替えて離したときは、押したことにしない
+  var page = wiki.pages[+sec.getAttribute('data-i')] || null, body = sec.querySelector('.wiki-body');
+  if (!sec.hasAttribute('data-i')) page = null;
+  if (b){ openWikiMenu(page, b, !e.detail); return; }
+  var photo = e.target.closest('.wiki-photo');
+  if (photo){ $('#wiki-view img').src = photo.querySelector('img').src; $('#wiki-view').showModal(); if (e.detail) $('#wiki-view').focus(); return; }
+  // リンクは開くだけ。コピーしようと字を選んだだけのときも、編集にしない
+  if (!page || e.target.closest('a') || (sel && !sel.isCollapsed)) return;
+  wikiFrom = sec.querySelector('.p-add');
+  openWiki(page, e.target.closest('.p-title') ? 'title' : body && wikiCharAt(body, e));
+});
+$('#wiki-view').addEventListener('click', function(){ this.close(); });
+// at: カーソルを置くところ（'title' か wikiCharAt。なければ本文の終わり）
+function openWiki(page, at){
+  wikiOpened++;
+  wikiEditing = page ? { line:page.line, title:page.title, body:page.body } : null;
+  $('#wiki-head').textContent = page ? 'ページを編集' : 'ページを追加';
+  $('#wiki-title').value = page ? page.title : '';
+  $('#wiki-msg').textContent = '';
+  $('#wiki-submit').textContent = '保存する';
+  $('#wiki-box').hidden = false; $('#wiki-box').scrollTop = 0; $('#wiki-box').classList.remove('away');
+  fitWiki(); growWikiTitle();
+  fillWiki(page ? page.body : '');
+  if (!page || at === 'title') $('#wiki-title').focus();
+  else if (!wikiEditor) $('#wiki-text').focus();
+  else if (at) wikiEditor.focusAt(at.chars, at.before);
+  else wikiEditor.focus();
+  loadWikiEditor(function(){ if (!$('#wiki-box').hidden) fillWiki($('#wiki-text').value); });
+}
+function wikiDraft(){ return { title:$('#wiki-title').value.replace(/\s+/g, ' ').trim(), body:wikiEditor ? wikiEditor.getText() : $('#wiki-text').value }; }
+function wikiDirty(){
+  var d = wikiDraft(), old = wikiEditing || { title:'', body:'' };
+  return d.title !== old.title || d.body !== old.body;
+}
+function showWikiDirty(){ $('#wiki-submit').setAttribute('data-dirty', String(wikiDirty())); }
+function growWikiTitle(){ var t = $('#wiki-title'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+$('#wiki-title').addEventListener('input', function(){
+  if (/\n/.test(this.value)) this.value = this.value.replace(/\s*\n\s*/g, ' ');
+  growWikiTitle(); showWikiDirty();
+});
+$('#wiki-text').addEventListener('input', showWikiDirty);
+// iPhone はキーボードが出ると画面ごと上へずれるので、編集画面をいま見えている範囲に合わせる
+function fitWiki(){
+  var vv = window.visualViewport, box = $('#wiki-box');
+  if (!vv || box.hidden) return;
+  box.style.top = vv.offsetTop + 'px'; box.style.bottom = 'auto'; box.style.height = vv.height + 'px';
+}
+if (window.visualViewport) ['resize', 'scroll'].forEach(function(type){ visualViewport.addEventListener(type, fitWiki); });
+(function(){
+  var box = $('#wiki-box'), last = 0, moved = 0;
+  box.addEventListener('scroll', function(){
+    var top = box.scrollTop, by = top - last;
+    last = top;
+    var typing = matchMedia('(pointer:coarse)').matches && box.contains(document.activeElement) && document.activeElement.matches('.wiki-edit, textarea');
+    if (top < 40 || !typing){ box.classList.remove('away'); return; }
+    if (top + box.clientHeight > box.scrollHeight) return; // 下の端で跳ね返っているあいだ
+    moved = (by > 0) === (moved > 0) ? moved + by : by;
+    if (moved > 8) box.classList.add('away'); else if (moved < -24) box.classList.remove('away');
+  }, { passive:true });
+  box.addEventListener('focusout', function(){ setTimeout(function(){ if (!box.contains(document.activeElement)) box.classList.remove('away'); }, 0); });
+})();
+// 本文の欄（wiki-editor.js。もとは editor/）。Wiki タブを開いたときに読んでおく。
+// 読めなかったときは、これまでどおり Markdown の文字の欄で書ける
+var wikiEditor = null, wikiEditorJob = null;
+function loadWikiEditor(done){
+  if (wikiEditor) return;
+  if (!wikiEditorJob) wikiEditorJob = new Promise(function(ok, ng){
+    var s = document.createElement('script');
+    s.src = 'wiki-editor.js'; s.onload = ok; s.onerror = ng;
+    document.head.appendChild(s);
+  }).then(function(){
+    wikiEditor = WikiEditor.create({ element:$('#wiki-editor'), label:'本文', placeholder:'本文を書く', parse:wikiBlocks, tokens:wikiTokens, image:wikiImage, onFiles:addWikiPhotos, onState:wikiToolState,
+      margin:{ top:120, right:0, bottom:72, left:0 } }); // 上の帯と、iPhone のキーボードの上の帯に、カーソルが隠れないように
+  }).catch(function(){ wikiEditorJob = null; });
+  if (done) wikiEditorJob.then(function(){ if (wikiEditor) done(); });
+}
+function fillWiki(text){
+  $('#wiki-text').value = text;
+  $('#wiki-editor').hidden = $('#wiki-tools').hidden = !wikiEditor;
+  $('#wiki-text').hidden = !!wikiEditor;
+  if (wikiEditor) wikiEditor.setText(text);
+  showWikiDirty();
+}
+function wikiToolState(st){
+  document.querySelectorAll('#wiki-tools [data-run]').forEach(function(b){
+    var run = b.getAttribute('data-run');
+    if (run === 'image') return;
+    if (/^(undo|redo)$/.test(run)) b.disabled = !st[run]; else b.setAttribute('aria-pressed', String(st[run]));
+  });
+  if (wikiEditor) showWikiDirty();
+}
+// 押しても本文からフォーカスを移さない（スマホのキーボードを閉じない）
+['pointerdown', 'mousedown'].forEach(function(type){ $('#wiki-tools').addEventListener(type, function(e){ e.preventDefault(); }); });
+$('#wiki-tools').addEventListener('click', function(e){
+  var b = e.target.closest('[data-run]');
+  if (!b || !wikiEditor) return;
+  if (b.getAttribute('data-run') === 'image'){ $('#wiki-file').click(); return; }
+  if (b.getAttribute('data-run') !== 'link'){ wikiEditor.run(b.getAttribute('data-run')); return; }
+  var href = window.prompt('リンク先の URL（空にすると外す）', wikiEditor.href() || 'https://');
+  if (href === null) return;
+  href = href.trim().replace(/\s/g, '%20').replace(/\)/g, '%29');
+  if (/^https?:\/\/$/.test(href)) href = '';
+  wikiEditor.setLink(href && !/^https?:\/\//i.test(href) ? 'https://' + href : href);
+});
+$('#wiki-file').addEventListener('change', function(){
+  var files = Array.prototype.slice.call(this.files);
+  this.value = ''; // 同じ画像をもう一度選べるように
+  addWikiPhotos(files);
+});
+// 選んだ・貼った画像を、縮めてから本文に入れる。送るのは「保存する」を押したとき（やめたら何も残らない）
+var wikiOpened = 0, wikiPicking = false;
+function addWikiPhotos(files){
+  if (!files.length || wikiPicking || wikiSaving) return;
+  var opened = wikiOpened, names = [], failed = 0, submit = $('#wiki-submit'), msg = $('#wiki-msg');
+  wikiPicking = true; submit.disabled = true; msg.textContent = '';
+  files.reduce(function(job, file){
+    return job.then(function(){ return shrinkPhoto(file); }).then(function(name){ names.push(name); }, function(){ failed++; });
+  }, Promise.resolve()).then(function(){
+    wikiPicking = false; submit.disabled = false;
+    if (opened !== wikiOpened || $('#wiki-box').hidden) return; // 縮めているあいだに閉じた
+    if (names.length) wikiEditor.addImages(names);
+    if (failed) msg.textContent = '読み込めない画像がありました。JPEG か PNG で試してください';
+  });
+}
+// 長いほうを 1600px までに縮めて JPEG にする（撮った場所などの記録も消える）。返すのは名前
+function shrinkPhoto(file){
+  return new Promise(function(ok, ng){
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = function(){ URL.revokeObjectURL(url); ng(); };
+    img.onload = function(){
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // 透明なところは白に
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(blob){
+        if (!blob) return ng();
+        var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function(n){ return ('0' + n.toString(16)).slice(-2); }).join('');
+        var name = id + '-' + c.width + 'x' + c.height + '.jpg';
+        wikiPhotos[name] = { blob:blob, url:URL.createObjectURL(blob) };
+        ok(name);
+      }, 'image/jpeg', .82);
+    };
+    img.src = url;
+  });
+}
+// 本文にある、まだ送っていない画像を1枚ずつ送る。返すのは postWiki と同じ形
+function sendWikiPhotos(text){
+  var names = wikiBlocks(text).filter(function(b){ return b.type === 'image' && wikiPhotos[b.name] && wikiPhotos[b.name].blob; }).map(function(b){ return b.name; });
+  if (isDemo) return Promise.resolve({});
+  return names.reduce(function(job, name){
+    return job.then(function(r){
+      var photo = wikiPhotos[name];
+      if (r.err || !photo.blob) return r;
+      return new Promise(function(ok){
+        var f = new FileReader();
+        f.onload = function(){ ok(f.result.slice(f.result.indexOf(',') + 1)); }; f.onerror = function(){ ok(''); };
+        f.readAsDataURL(photo.blob);
+      }).then(function(data){ return postWiki({ action:'image', name:name, data:data }); })
+        .then(function(r){ if (!r.err) photo.blob = null; return r; });
+    });
+  }, Promise.resolve({}));
+}
+function closeWiki(){
+  if (wikiSaving) return;
+  $('#wiki-box').hidden = true;
+  wikiEditing = null;
+  if (wikiFrom && wikiFrom.isConnected) wikiFrom.focus({ preventScroll:true });
+  else if (document.activeElement) document.activeElement.blur();
+}
+function leaveWiki(){
+  if (wikiSaving || (wikiDirty() && !window.confirm('保存していない変更があります。保存せずに閉じますか？'))) return;
+  closeWiki();
+}
+$('#wiki-cancel').addEventListener('click', leaveWiki);
+$('#wiki-title').addEventListener('keydown', function(e){
+  if (e.isComposing || e.keyCode === 229 || e.key !== 'Enter') return; // 変換中の Enter は、変換の確定
+  e.preventDefault();
+  if (wikiEditor) wikiEditor.focusAt(0, true); else $('#wiki-text').focus();
+});
+var wikiQueue = Promise.resolve();
+// 書き込む（前の書き込みが終わってから）。返すもの: {} か { code, err }。demo はデモのときの書き込んだあとの中身（文字ならエラー）
+function postWiki(body, demo){
+  if (isDemo) return new Promise(function(ok){ setTimeout(function(){
+    var r = demo();
+    if (typeof r === 'string') return ok({ err:r });
+    wiki = r; ok({});
+  }, 300); });
+  wikiWrites++;
+  return wikiQueue = wikiQueue.then(function(){ return fetch('api/wiki', { method:'POST', credentials:'same-origin', cache:'no-store', redirect:'manual',
+      headers:{ 'content-type':'application/json' }, body:JSON.stringify(body) })
+    .then(function(res){
+      if (res.type === 'opaqueredirect') return { err:'ログインし直してください（ページを再読み込み）' };
+      return res.json().then(function(j){
+        wikiWrites++; // 書いているあいだに読み始めた、古い内容で上書きしない
+        if (j && j.wiki){ wiki = j.wiki; wikiAt = Date.now(); }
+        var code = j && j.error && j.error.code;
+        return res.ok && j.ok ? {} : { code:code, err:wikiError(code, res.status, body.action === 'delete' ? '削除' : '保存') };
+      });
+    })
+    .catch(function(){ return { err:'通信できませんでした。もう一度お試しください' }; }); });
+}
+$('#wiki-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  if (wikiSaving || wikiPicking) return;
+  var draft = wikiDraft(), title = draft.title, text = draft.body, msg = $('#wiki-msg'), submit = $('#wiki-submit'), old = wikiEditing;
+  if (!title){ msg.textContent = WIKI_ERR.wiki_no_title; $('#wiki-title').focus(); return; }
+  if (old && !wikiDirty()){ closeWiki(); return; }
+  // 追加は、「…」を押したカードのすぐ下に
+  var after = !old && wikiMenuPage ? wikiMenuPage.title : undefined;
+  wikiSaving = true; msg.textContent = '';
+  submit.disabled = true; submit.textContent = '保存中…';
+  sendWikiPhotos(text).then(function(r){ return r.err ? r : postWiki(old ? { action:'edit', original:old, title:title, body:text } : { action:'add', title:title, body:text, after:after }, function(){
+    if (wiki.pages.some(function(p){ return p.title === title && !(old && p.line === old.line); })) return WIKI_ERR.wiki_duplicate;
+    var page = { title:title, body:text.replace(/\s+$/, ''), line:old ? old.line : Date.now() };
+    if (old) return { pages:wiki.pages.map(function(p){ return p.line === old.line ? page : p; }) };
+    var pages = wiki.pages.slice(), at = wikiAtTitle(after);
+    pages.splice(at < 0 ? pages.length : at + 1, 0, page);
+    return { pages:pages };
+  }); }).then(function(r){
+    wikiSaving = false;
+    submit.disabled = false; submit.textContent = '保存する';
+    if (!r.err){
+      closeWiki(); renderWiki();
+      // 保存したカードが見えるところまで送る
+      var sec = wikiCardAt(wikiAtTitle(title));
+      if (sec) sec.scrollIntoView({ block:'nearest' });
+      return;
+    }
+    if (r.code === 'conflict' && old){
+      // ほかの端末で変わっていた。いまのページ（同じ見出し）を元にして、もう一度押せば上書きできるようにする
+      var now = wiki && wiki.pages.filter(function(p){ return p.title === old.title; })[0];
+      if (now) wikiEditing = { line:now.line, title:now.title, body:now.body };
+      msg.textContent = now ? 'ほかの端末で書き換えられていました。もう一度保存すると、この内容で上書きします' : 'このページは、ほかの端末で消されたか見出しが変わっています';
+      return;
+    }
+    msg.textContent = r.err;
+  });
+});
+function demoWiki(){
+  return { demo:true, pages:[
+    { title:'Wi-Fi', body:'SSID: home-5g\nパスワード: demo-pass-1234\n\nゲスト用は「home-guest」（パスワードなし）', line:2 },
+    { title:'宅配ボックス', body:'暗証番号: 0000\n- 使ったら番号を戻す\n- 大きい荷物は管理人室', line:7 },
+    { title:'レシピ', body:'[Notion のレシピ一覧](https://www.notion.so/)\n\n### よく作る\n- 離乳食のおかゆ（10倍がゆ）\n- 鶏むねの照り焼き', line:11 },
+    { title:'連絡先', body:'小児科: 03-0000-0000\n夜間の相談: #8000', line:18 },
+    { title:'ゴミの日', body:'燃えるゴミ: 月・木\nプラスチック: 水\n缶・びん: 第2・4金', line:22 }
+  ] };
+}
+
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
-var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants']; // 買い物はタブに出さず、ダッシュボードの買い物カードで見る（前に買い物タブを開いていたら、こどもタブを開く）
+var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants'].concat(isAquos ? [] : ['wiki']); // 買い物はタブに出さず、ダッシュボードの買い物カードで見る（前に買い物タブを開いていたら、こどもタブを開く）
 // 本文の外（左右の余白やヘッダー）でも、表示中のタブを縦にスクロールする。
 window.addEventListener('wheel', function(e){
   if (e.defaultPrevented || e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-  if (!$('#add-box').hidden || document.querySelector('dialog[open]')) return;
+  if (!$('#add-box').hidden || !$('#wiki-box').hidden || document.querySelector('dialog[open]')) return;
   var panel = $('#v-' + view);
   if (panel.contains(e.target) || panel.scrollHeight <= panel.clientHeight) return;
   var unit = e.deltaMode === 1 ? parseFloat(getComputedStyle(panel).fontSize) : e.deltaMode === 2 ? panel.clientHeight : 1;
@@ -3044,6 +3752,7 @@ function setView(v, save){
   });
   if (save) lsSet(VKEY, view);
   render();
+  if (view === 'wiki'){ loadWiki(false); loadWikiEditor(); }
   placeTabInd(!!save);
 }
 // Tabs（beUI の pill）: 選んだタブの下に選択背景を置く。タブを替えたときだけ、すべって動く
@@ -3261,6 +3970,7 @@ function askRefresh(){
   if (refreshAsk) return;
   refreshAsk = Date.now(); refreshTries = 0; clearTimeout(refreshTimer);
   drawFresh();
+  if (view === 'wiki') loadWiki(true);
   if (isDemo){ setTimeout(function(){ poll(); refreshAsk = 0; drawFresh(); }, 600); return; }
   poll(); // 読んでいる途中なら何もしない（その結果のあと afterPoll が続きを決める）
 }
@@ -3486,9 +4196,11 @@ function demoWeather(){
 
 /* ---------- キー操作 ---------- */
 document.addEventListener('keydown', function(e){
-  if (calendar.open || taskMenu.open || inline) return;
+  if (calendar.open || taskMenu.open || wikiMenu.open || inline) return;
   if (drag){ if (e.key === 'Escape') endDrag(false); e.preventDefault(); return; }
+  if (wikiDrag){ if (e.key === 'Escape' && wikiDrag.id != null) endWikiDrag(false); e.preventDefault(); return; }
   if (!$('#add-box').hidden){ if (e.key === 'Escape') closeAdd(); return; }
+  if (!$('#wiki-box').hidden){ if (e.key === 'Escape' && !e.isComposing) leaveWiki(); return; }
   // 1時間ごとの天気にフォーカスがあるときは、左右でスクロールする
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.activeElement && document.activeElement.classList.contains('wx-hours')){
     e.preventDefault();
