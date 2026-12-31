@@ -5,9 +5,9 @@ import { wikiChange, onRequestGet, onRequestPost } from '../functions/api/wiki.j
 
 // 本物と同じ確かめ方（Cloudflare Access の署名）を通すための、テスト用の鍵
 const b64 = (x) => Buffer.from(x).toString('base64url');
-async function access() {
+async function access(team = 'team.test') {
   const { publicKey, privateKey } = await crypto.subtle.generateKey({ name:'RSASSA-PKCS1-v1_5', modulusLength:2048, publicExponent:new Uint8Array([1, 0, 1]), hash:'SHA-256' }, true, ['sign', 'verify']);
-  const head = b64(JSON.stringify({ alg:'RS256', kid:'k' })) + '.' + b64(JSON.stringify({ aud:['aud'], iss:'https://team.test', exp:Date.now() / 1000 + 600 }));
+  const head = b64(JSON.stringify({ alg:'RS256', kid:'k' })) + '.' + b64(JSON.stringify({ aud:['aud'], iss:'https://' + team, exp:Date.now() / 1000 + 600 }));
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(head));
   return { token:head + '.' + b64(sig), keys:[{ ...await crypto.subtle.exportKey('jwk', publicKey), kid:'k' }] };
 }
@@ -123,7 +123,7 @@ test('画像は wiki.md と同じ場所の wiki-images/ に置いて読む。お
   let status = 201;
   globalThis.fetch = async (url, o = {}) => { if (String(url).startsWith('https://team.test/')) return Response.json({ keys }); calls.push([o.method || 'GET', String(url), o.body]); return new Response(o.method === 'HEAD' ? null : 'x', { status: o.method === 'PUT' ? status : 200 }); };
   const env = { ACCESS_TEAM_DOMAIN:'team.test', ACCESS_AUD:'aud', TASKS_GITHUB_REPO:'a/b', WIKI_GITHUB_PATH:'home/wiki.md' }, name = '0123456789abcdef-16x12.jpg';
-  const post = (body) => onRequestPost({ env, request:new Request('https://x.test/api/wiki', { method:'POST', headers:{ 'content-type':'application/json', 'Cf-Access-Jwt-Assertion':token }, body:JSON.stringify({ action:'image', ...body }) }) });
+  const post = (body, ua = '') => onRequestPost({ env, request:new Request('https://x.test/api/wiki', { method:'POST', headers:{ 'content-type':'application/json', 'user-agent':ua, 'Cf-Access-Jwt-Assertion':token }, body:JSON.stringify({ action:'image', ...body }) }) });
   const get = (q, ua = '') => onRequestGet({ env, request:new Request('https://x.test/api/wiki?image=' + encodeURIComponent(q), { headers:{ 'user-agent':ua, 'Cf-Access-Jwt-Assertion':token } }) });
   assert.equal((await post({ name, data:'/9j/AAAA' })).status, 200);
   assert.equal(calls[0][0], 'PUT');
@@ -131,12 +131,25 @@ test('画像は wiki.md と同じ場所の wiki-images/ に置いて読む。お
   assert.equal(JSON.parse(calls[0][2]).content, '/9j/AAAA');
   status = 422; // もうある = 前に送れていた
   assert.equal((await post({ name, data:'/9j/AAAA' })).status, 200);
-  const res = await get(name);
+  const res = await get(name, 'AquosFamilyBoard/1'); // テレビでも見られる
   assert.equal(res.headers.get('content-type'), 'image/jpeg');
   calls.length = 0;
   for (const bad of [{ name:'../wiki.md', data:'/9j/AAAA' }, { name, data:'PHN2Zz4=' }, { name }]) assert.equal((await post(bad)).status, 400);
   assert.equal((await get('../wiki.md')).status, 400);
-  assert.equal((await get(name, 'AquosFamilyBoard/1')).status, 403);
+  assert.equal((await post({ name, data:'/9j/AAAA' }, 'AquosFamilyBoard/1')).status, 403); // テレビからは書けない
   assert.equal((await onRequestGet({ env, request:new Request('https://x.test/api/wiki?image=' + name) })).status, 401);
   assert.equal(calls.length, 0);
+});
+
+test('見出しに「口座」が入ったページは、テレビには送らない', async (t) => {
+  const real = globalThis.fetch, { token, keys } = await access('team2.test');
+  t.after(() => { globalThis.fetch = real; });
+  // 鍵は1時間覚えられるので、前のテストと別のチーム名にする
+  const team = 'team2.test', env = { ACCESS_TEAM_DOMAIN:team, ACCESS_AUD:'aud', TASKS_GITHUB_REPO:'a/b' };
+  globalThis.fetch = async (url) => String(url).startsWith('https://' + team) ? Response.json({ keys }) : new Response('## Wi-Fi\nx\n\n## 口座情報\n普通 123\n\n## 宅配ボックス\ny\n');
+  const get = async (ua) => (await onRequestGet({ env, request:new Request('https://x.test/api/wiki', { headers:{ 'user-agent':ua, 'Cf-Access-Jwt-Assertion':token } }) })).text();
+  const tv = await get('AquosFamilyBoard/1');
+  assert.deepEqual(JSON.parse(tv).wiki.pages.map(p => p.title), ['Wi-Fi', '宅配ボックス']);
+  assert.equal(tv.includes('123'), false);
+  assert.equal(JSON.parse(await get('iPhone')).wiki.pages.length, 3);
 });

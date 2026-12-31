@@ -1396,9 +1396,6 @@ function remain(t, interval, now){ return Math.max(0, Math.min(1, (t + interval 
 
 if (isAquos){
   document.getElementById('refresh').hidden = true;
-  // Wiki（Wi-Fi のパスワードなど）は、来た人にも見えるテレビには出さない
-  document.getElementById('tab-wiki').remove();
-  document.getElementById('v-wiki').remove();
   // リモコンの上下移動も表示順になるよう、カード自体を移動する。
   var tvDash = document.getElementById('v-dash');
   tvDash.classList.add('aquos');
@@ -3151,11 +3148,11 @@ $('#weather').addEventListener('wheel', function(e){
 
 /* ---------- 家のメモ（Wiki） ---------- */
 // family-tasks の wiki.md。「## 見出し」1つが1枚のカード（/api/wiki が読み書きする）。
-// パスワードなども入るので /api/data とは別に、Wiki タブを開いたときだけ読む。テレビではタブごと出さない。
+// パスワードなども入るので /api/data とは別に、Wiki タブを開いたときだけ読む。テレビでは見るだけ（編集は出さない）。
 var wiki = null, wikiErr = '', wikiLoading = false, wikiAt = 0, wikiEditing = null, wikiSaving = false, wikiFrom = null, wikiWrites = 0;
 var WIKI_ERR = { wiki_no_title:'見出しを入れてください', wiki_title_long:'見出しは40字までにしてください', wiki_bad_title:'見出しの頭に # は使えません',
   wiki_body_long:'中身は5000字までにしてください', wiki_bad_body:'「# 」「## 」で始まる行と、閉じていない ``` は使えません',
-  wiki_duplicate:'同じ見出しのページがもうあります', wiki_tv:'テレビでは開けません', wiki_bad_image:'この画像は保存できません。小さくするか、別の画像で試してください' };
+  wiki_duplicate:'同じ見出しのページがもうあります', wiki_tv:'テレビでは編集できません', wiki_bad_image:'この画像は保存できません。小さくするか、別の画像で試してください' };
 // 削除を書いているあいだのページの見出し。画面からは先に消しておく（wiki.pages からは、書けてから消える）
 var wikiGone = [];
 function wikiShown(){ return wiki.pages.filter(function(p){ return wikiGone.indexOf(p.title) < 0; }); }
@@ -3228,7 +3225,7 @@ function wikiInline(box, text){
   wikiTokens(text).forEach(function(t){
     var el;
     if (t.bold){ el = document.createElement('strong'); el.textContent = t.text; }
-    else if (t.href){ el = document.createElement('a'); el.href = t.href; el.textContent = t.text; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+    else if (t.href && !isAquos){ el = document.createElement('a'); el.href = t.href; el.textContent = t.text; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
     else el = document.createTextNode(t.text);
     box.appendChild(el);
   });
@@ -3256,7 +3253,8 @@ function wikiBody(text){
       b.items.forEach(function(t){ var li = document.createElement('li'); wikiInline(li, t); el.appendChild(li); });
     }
     else if (b.type === 'image'){
-      el = document.createElement('button'); el.type = 'button'; el.className = 'wiki-photo'; el.setAttribute('aria-label', '画像を大きく見る');
+      el = document.createElement(isAquos ? 'div' : 'button'); el.className = 'wiki-photo';
+      if (!isAquos){ el.type = 'button'; el.setAttribute('aria-label', '画像を大きく見る'); }
       wikiImage(b.name, el);
     }
     else { el = document.createElement(b.type === 'heading' ? 'h3' : 'p'); wikiInline(el, b.text); }
@@ -3281,7 +3279,8 @@ function renderWiki(){
     b.type = 'button'; b.className = 'p-add'; b.innerHTML = DOTS_SVG;
     b.setAttribute('aria-label', i < 0 ? 'Wiki の操作' : '「' + title + '」の操作');
     b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-controls', 'wiki-menu');
-    h.append(name, b); sec.appendChild(h); list.appendChild(sec);
+    h.append(name); if (!isAquos) h.append(b);
+    sec.appendChild(h); list.appendChild(sec);
     return sec;
   }
   function note(text, box){ var p = document.createElement('p'); p.className = 'wiki-empty'; p.textContent = text; (box || list).appendChild(p); }
@@ -3365,7 +3364,7 @@ function restoreWiki(page, after){
 
 /* 見出しを長押しして、カードを並べ替える（持ち上げ方はタスクの並べ替えと同じ）。落とすとすぐ書く */
 var wikiPress = null, wikiDrag = null, wikiDragEnded = 0, wikiOrder = null, wikiOrdering = false;
-if ($('#wiki-list')) $('#wiki-list').addEventListener('pointerdown', function(e){
+if (!isAquos) $('#wiki-list').addEventListener('pointerdown', function(e){
   var h = e.target.closest('.p-title'), sec = h && h.closest('.wiki-page[data-i]');
   if (!sec || e.target.closest('.p-add') || wikiDrag || wikiSaving || wikiShown().length < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return;
   clearWikiPress();
@@ -3480,7 +3479,7 @@ function wikiCharAt(body, e){
   range.setStart(body, 0); range.setEnd(node, at);
   return { chars:range.toString().replace(/\s/g, '').length, before:at === 0 };
 }
-if ($('#wiki-list')) $('#wiki-list').addEventListener('click', function(e){
+if (!isAquos) $('#wiki-list').addEventListener('click', function(e){
   var sec = e.target.closest('.wiki-page'), b = e.target.closest('.p-add'), sel = window.getSelection();
   if (!sec || wikiSaving || !wiki || Date.now() - wikiDragEnded < 500) return; // 並べ替えて離したときは、押したことにしない
   var page = wiki.pages[+sec.getAttribute('data-i')] || null, body = sec.querySelector('.wiki-body');
@@ -3732,7 +3731,7 @@ function demoWiki(){
 }
 
 /* ---------- タブ（育児 / ダッシュボード） ---------- */
-var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants'].concat(isAquos ? [] : ['wiki']); // 買い物はタブに出さず、ダッシュボードの買い物カードで見る（前に買い物タブを開いていたら、こどもタブを開く）
+var VKEY = 'ikuji-board-view', view = 'board', VIEWS = ['dash', 'board', 'cats', 'plants', 'wiki']; // 買い物はタブに出さず、ダッシュボードの買い物カードで見る（前に買い物タブを開いていたら、こどもタブを開く）
 // 本文の外（左右の余白やヘッダー）でも、表示中のタブを縦にスクロールする。
 window.addEventListener('wheel', function(e){
   if (e.defaultPrevented || e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
@@ -3750,9 +3749,10 @@ function setView(v, save){
     tab.setAttribute('aria-selected', on ? 'true' : 'false');
     tab.tabIndex = on ? 0 : -1;
   });
-  if (save) lsSet(VKEY, view);
+  // テレビでは Wiki を覚えない（つけたときに、パスワードなどがいきなり出ないように）
+  if (save && !(isAquos && view === 'wiki')) lsSet(VKEY, view);
   render();
-  if (view === 'wiki'){ loadWiki(false); loadWikiEditor(); }
+  if (view === 'wiki'){ loadWiki(false); if (!isAquos) loadWikiEditor(); }
   placeTabInd(!!save);
 }
 // Tabs（beUI の pill）: 選んだタブの下に選択背景を置く。タブを替えたときだけ、すべって動く
@@ -4216,6 +4216,12 @@ document.addEventListener('keydown', function(e){
     if (onTab) $('#tab-' + view).focus();
     return;
   }
+  // テレビの Wiki には選ぶものがないので、上下で送る
+  if (isAquos && view === 'wiki' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    e.preventDefault();
+    $('#v-wiki').scrollBy({ top:$('#v-wiki').clientHeight * (e.key === 'ArrowDown' ? .6 : -.6), behavior:'smooth' });
+    return;
+  }
   // ダッシュボードと買い物では上下でタスクを選ぶ（決定ボタンで完了・取り消し）
   if ((view === 'dash' || view === 'shop') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
     var rows = Array.prototype.slice.call($('#v-' + view).querySelectorAll('.p-fold, .p-add, .task:not(.ro), .done-undo:enabled, .done-more')).filter(function(r){ return r.offsetParent; });
@@ -4257,6 +4263,8 @@ setInterval(function(){ $('#screen').style.transform = 'translate(' + Math.round
 if (/[?&]demo\b/.test(location.search)) isDemo = true;
 setView(viewFromHash() || lsGet(VKEY), false);
 if (isAquos && !isDemo) setInterval(checkRevision, 5000);
+// テレビで Wiki を開いたままのときも、ほかの端末で書いた内容に追いつく
+if (isAquos) setInterval(function(){ if (view === 'wiki' && !document.hidden) loadWiki(true); }, 5 * MIN);
 poll();
 })();
 </script>

@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: GET / POST /api/wiki
 // 家のメモ（Wiki タブ）。GitHub の wiki.md を、「## 見出し」ごとのページとして読み書きする（形は data.js の parseWiki）。
-// Wi-Fi のパスワードなども入るので、/api/data には混ぜず、Wiki タブを開いたときだけ読む。テレビ（AQUOS のアプリ）には返さない。
+// Wi-Fi のパスワードなども入るので、/api/data には混ぜず、Wiki タブを開いたときだけ読む。テレビ（AQUOS のアプリ）からは読むだけで、書き込みは受け付けない。
 //
 // GET: { wiki: { pages: [{ title, body, line, next }] } }（ファイルがまだなければ pages は空）
 // POST（JSON）:
@@ -23,12 +23,13 @@ const MAX_TITLE = 40, MAX_BODY = 5000, MAX_DELETE = 100, MAX_ORDER = 500, MAX_RE
 const IMAGE_NAME = /^[a-z0-9]{6,24}-[1-9]\d{0,3}x[1-9]\d{0,3}\.jpg$/; // index.html の WIKI_IMAGE と同じ
 const remember = async () => {}; // 読むたびに GitHub から読み直すので、覚えておかない
 
+// 見出しに「口座」が入ったページは、来た人の目に入らないよう、テレビには中身ごと送らない
+const TV_HIDDEN = /口座/;
 function fromTv(request) { return (request.headers.get('user-agent') || '').includes('AquosFamilyBoard/'); }
 
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
-  if (fromTv(request)) return json({ error: { code: 'wiki_tv' } }, 403);
   const cfg = wikiConfig(env);
   if (!cfg) return json({ error: { code: 'tasks_not_configured' } }, 503);
   if (cfg.error) return json(cfg, 503);
@@ -38,7 +39,9 @@ export async function onRequestGet({ request, env }) {
     const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
     if (res.status === 404) return json({ wiki: parseWiki('') }, 200);
     if (!res.ok) return json({ error: { code: res.status === 401 || res.status === 403 ? 'tasks_forbidden' : 'http_' + res.status } }, 502);
-    return json({ wiki: parseWiki(await res.text()) }, 200);
+    const wiki = parseWiki(await res.text());
+    if (fromTv(request)) wiki.pages = wiki.pages.filter((p) => !TV_HIDDEN.test(p.title));
+    return json({ wiki }, 200);
   } catch (e) {
     return json({ error: { code: 'fetch_failed' } }, 502);
   }
