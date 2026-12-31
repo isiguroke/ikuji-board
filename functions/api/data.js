@@ -335,8 +335,6 @@ export function rememberCats(value, cfg) { return remember('cats', cfg, value); 
 // 「## 見出し」1つが1枚のページ（カード）。中身は次の見出しまでの行そのまま。「# 」の大見出しと、最初の「## 」より前は読まない。
 // コードブロックの中の「## 」は見出しにしない。
 // 返すもの: { pages: [{ title, body, line: 見出しの行, next: 次の見出しの行（なければ行数） }] }
-// 見出しのすぐ下に WIKI_TV_OFF の行があるページは、テレビに出さない（tv: false）。この行は中身（body）には入れない
-export const WIKI_TV_OFF = '<!-- テレビに出さない -->';
 export function parseWiki(text) {
   const lines = splitLines(text || '');
   const pages = [];
@@ -344,12 +342,9 @@ export function parseWiki(text) {
   const close = (i) => {
     if (!cur) return;
     const body = cur.rows;
-    const trim = () => { while (body.length && !body[0].trim()) body.shift(); };
-    trim();
-    const tv = !(body.length && body[0].trim() === WIKI_TV_OFF);
-    if (!tv) { body.shift(); trim(); }
+    while (body.length && !body[0].trim()) body.shift();
     while (body.length && !body[body.length - 1].trim()) body.pop();
-    pages.push({ title: cur.title, body: body.join('\n'), tv, line: cur.line, next: i });
+    pages.push({ title: cur.title, body: body.join('\n'), line: cur.line, next: i });
     cur = null;
   };
   for (let i = 0; i < lines.length; i++) {

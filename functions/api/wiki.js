@@ -1,8 +1,8 @@
 // Cloudflare Pages Function: GET / POST /api/wiki
 // 家のメモ（Wiki タブ）。GitHub の wiki.md を、「## 見出し」ごとのページとして読み書きする（形は data.js の parseWiki）。
-// Wi-Fi のパスワードなども入るので、/api/data には混ぜず、Wiki タブを開いたときだけ読む。テレビ（AQUOS のアプリ）からは読むだけで、書き込みは受け付けない。
+// Wi-Fi のパスワードなども入るので、/api/data には混ぜず、Wiki タブを開いたときだけ読む。テレビ（AQUOS のアプリ）には返さない。
 //
-// GET: { wiki: { pages: [{ title, body, tv, line, next }] } }（ファイルがまだなければ pages は空）
+// GET: { wiki: { pages: [{ title, body, line, next }] } }（ファイルがまだなければ pages は空）
 // POST（JSON）:
 //   追加: { "action": "add", "title": "Wi-Fi", "body": "SSID: home\nパスワード: ...", "after": "宅配ボックス" }（after のすぐ下に足す。なければいちばん下）
 //   編集: { "action": "edit", "original": { "line": 3, "title": "Wi-Fi", "body": "..." }, "title": "...", "body": "..." }
@@ -11,13 +11,12 @@
 //   元に戻す: { "action": "restore", "title": "Wi-Fi", "body": "...", "before": "宅配ボックス" }（消したページを before の手前に戻す。なければいちばん下）
 //   画像: { "action": "image", "name": "0123456789abcdef-1600x1200.jpg", "data": "（JPEG の base64）" }
 //     wiki.md と同じ場所の wiki-images/ に置く。本文には ![](wiki-images/名前) と書く。GET /api/wiki?image=名前 で読む
-//   追加・編集・元に戻すには "tv": false を付けられる（テレビに出さない。original にも読んだときの tv を入れる）
 //   original は読んだときのページ。編集を始めたあとにほかの端末で書き換えられていたら、上書きせずに conflict を返す。
 // 返すもの: { ok: true, wiki } か { error: { code }, wiki? }
 //
 // リポジトリ・ブランチ・トークンはタスクと同じ（TASKS_GITHUB_*）。ファイルのパスは WIKI_GITHUB_PATH（既定 wiki.md）。
 
-import { verifyAccess, wikiConfig, parseWiki, WIKI_TV_OFF } from './data.js';
+import { verifyAccess, wikiConfig, parseWiki } from './data.js';
 import { commitFile, json } from './tasks.js';
 
 const MAX_TITLE = 40, MAX_BODY = 5000, MAX_DELETE = 100, MAX_ORDER = 500, MAX_RESTORE = 100000, MAX_IMAGE = 4 * 1024 * 1024;
@@ -29,6 +28,7 @@ function fromTv(request) { return (request.headers.get('user-agent') || '').incl
 export async function onRequestGet({ request, env }) {
   const auth = await verifyAccess(request, env);
   if (!auth.ok) return json({ error: { code: auth.code } }, auth.status);
+  if (fromTv(request)) return json({ error: { code: 'wiki_tv' } }, 403);
   const cfg = wikiConfig(env);
   if (!cfg) return json({ error: { code: 'tasks_not_configured' } }, 503);
   if (cfg.error) return json(cfg, 503);
@@ -38,9 +38,7 @@ export async function onRequestGet({ request, env }) {
     const res = await fetch(cfg.url + (cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : ''), { headers: { ...cfg.headers, accept: 'application/vnd.github.raw+json' } });
     if (res.status === 404) return json({ wiki: parseWiki('') }, 200);
     if (!res.ok) return json({ error: { code: res.status === 401 || res.status === 403 ? 'tasks_forbidden' : 'http_' + res.status } }, 502);
-    const wiki = parseWiki(await res.text());
-    if (fromTv(request)) wiki.pages = wiki.pages.filter((p) => p.tv); // テレビに出さないページは、中身ごと送らない
-    return json({ wiki }, 200);
+    return json({ wiki: parseWiki(await res.text()) }, 200);
   } catch (e) {
     return json({ error: { code: 'fetch_failed' } }, 502);
   }
@@ -116,15 +114,10 @@ export function wikiPage(title, body) {
   return { title, body };
 }
 
-// ページ → ファイルの行
-function pageLines(title, body, tv) {
-  return ['## ' + title].concat(tv === false ? WIKI_TV_OFF : [], body ? body.split('\n') : []);
-}
-
 // 読んだときのページ（original）が、いまのファイルのどれか。行がずれただけなら、同じ見出し・中身のものが1つだけのときに使う
 function findPage(before, original) {
   if (!original || typeof original !== 'object') return null;
-  const same = (p) => p.title === original.title && p.body === original.body && p.tv === (original.tv !== false);
+  const same = (p) => p.title === original.title && p.body === original.body;
   const byLine = before.pages.find((p) => p.line === original.line);
   if (byLine && same(byLine)) return byLine;
   const all = before.pages.filter(same);
@@ -177,11 +170,11 @@ function appendPage(lines, block) {
 
 // 消したページを戻す。手で書いたページ（長い見出しや、コードの中の「## 」など）も戻せるよう、
 // 書き込みの決まり（wikiPage）ではなく、読み直して同じ1ページになるかだけを確かめる
-function wikiRestore({ title, body, tv, before: next }) {
+function wikiRestore({ title, body, before: next }) {
   if (typeof title !== 'string' || typeof body !== 'string' || title.length + body.length > MAX_RESTORE) return null;
-  const block = pageLines(title, body, tv);
+  const block = ['## ' + title].concat(body ? body.split('\n') : []);
   const pages = parseWiki(block.join('\n')).pages;
-  if (pages.length !== 1 || pages[0].title !== title || pages[0].body !== body || pages[0].tv !== (tv !== false)) return null;
+  if (pages.length !== 1 || pages[0].title !== title || pages[0].body !== body) return null;
   return (lines, before) => {
     if (before.pages.some((p) => p.title === title)) return { error: { code: 'wiki_duplicate' } };
     const at = before.pages.find((p) => p.title === next);
@@ -198,12 +191,12 @@ export function wikiChange(body) {
   if (body.action === 'restore') return wikiRestore(body);
   const page = wikiPage(body.title, body.body);
   if (page.error) return page;
-  const tv = body.tv !== false, block = pageLines(page.title, page.body, tv);
+  const block = ['## ' + page.title].concat(page.body ? page.body.split('\n') : []);
   return (lines, before) => {
     const old = body.action === 'add' ? null : findPage(before, body.original);
     if (body.action !== 'add' && !old) return { error: { code: 'conflict' } };
     if (before.pages.some((p) => p !== old && p.title === page.title)) return { error: { code: 'wiki_duplicate' } };
-    if (old && old.title === page.title && old.body === page.body && old.tv === tv) return { unchanged: true };
+    if (old && old.title === page.title && old.body === page.body) return { unchanged: true };
     const count = lines.length;
     if (!old) {
       const at = before.pages.find((p) => p.title === body.after);
