@@ -509,6 +509,14 @@ body.inline-edit { cursor:pointer; -webkit-tap-highlight-color:transparent } /* 
 .write-sheet #wiki-title { font-size:1.25em; font-weight:600; line-height:1.6; overflow:hidden }
 .write-sheet #wiki-text { min-height:45vh; line-height:1.8 }
 .write-body { margin-top:28px }
+/* テレビに出すかどうか: 題のすぐ下の1行。右のつまみで切り替える */
+.write-tv { display:flex; align-items:center; gap:12px; width:fit-content; min-height:44px; margin-top:8px; font-size:14px; color:var(--muted); cursor:pointer; -webkit-tap-highlight-color:transparent }
+.write-tv input { appearance:none; -webkit-appearance:none; flex:none; position:relative; width:44px; height:26px; margin:0; background:var(--line-2); border-radius:999px; cursor:pointer; transition:background-color 200ms var(--ease) }
+.write-tv input::before { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; background:#fff; border-radius:50%; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform 200ms var(--ease) }
+.write-tv input:checked { background:var(--accent) }
+.write-tv input:checked::before { transform:translateX(18px) }
+.write-tv input:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+@media (prefers-reduced-motion:reduce) { .write-tv input, .write-tv input::before { transition:none } }
 .wiki-edit { display:block; min-height:45vh; outline:none; line-height:1.8; white-space:pre-wrap; caret-color:var(--ink) }
 .wiki-edit > * + * { margin-top:.5em !important }
 .wiki-edit > * + h3 { margin-top:1.25em !important }
@@ -1040,6 +1048,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     </div>
     <div class="write-sheet">
       <textarea id="wiki-title" rows="1" maxlength="40" enterkeyhint="next" placeholder="見出し" aria-label="見出し"></textarea>
+      <label class="write-tv">テレビに出す<input type="checkbox" role="switch" id="wiki-tv"></label>
       <div class="write-body">
         <div id="wiki-editor"></div>
         <input type="file" id="wiki-file" accept="image/*" multiple hidden>
@@ -3336,7 +3345,7 @@ $('#wiki-menu-delete').onclick = function(){
   var undo = offerUndo('「' + page.title + '」を削除');
   wikiGone.push(page.title); wikiErr = '';
   renderWiki();
-  postWiki({ action:'delete', originals:[{ line:page.line, title:page.title, body:page.body }] }, function(){
+  postWiki({ action:'delete', originals:[{ line:page.line, title:page.title, body:page.body, tv:page.tv }] }, function(){
     return { pages:wiki.pages.filter(function(p){ return p.title !== page.title; }) };
   }).then(function(r){
     wikiGone.splice(wikiGone.indexOf(page.title), 1);
@@ -3350,7 +3359,7 @@ function wikiFail(text){ wikiErr = text; renderWiki(); $('#v-wiki').scrollTop = 
 function restoreWiki(page, after){
   var now = wikiTitles(), before = after.filter(function(t){ return now.indexOf(t) >= 0; })[0];
   wikiErr = '';
-  postWiki({ action:'restore', title:page.title, body:page.body, before:before }, function(){
+  postWiki({ action:'restore', title:page.title, body:page.body, tv:page.tv, before:before }, function(){
     var pages = wiki.pages.slice(), at = wikiAtTitle(before);
     pages.splice(at < 0 ? pages.length : at, 0, page);
     return { pages:pages };
@@ -3496,7 +3505,8 @@ $('#wiki-view').addEventListener('click', function(){ this.close(); });
 // at: カーソルを置くところ（'title' か wikiCharAt。なければ本文の終わり）
 function openWiki(page, at){
   wikiOpened++;
-  wikiEditing = page ? { line:page.line, title:page.title, body:page.body } : null;
+  wikiEditing = page ? { line:page.line, title:page.title, body:page.body, tv:page.tv !== false } : null;
+  $('#wiki-tv').checked = !page || page.tv !== false; wikiTvSet = !!page;
   $('#wiki-head').textContent = page ? 'ページを編集' : 'ページを追加';
   $('#wiki-title').value = page ? page.title : '';
   $('#wiki-msg').textContent = '';
@@ -3510,17 +3520,21 @@ function openWiki(page, at){
   else wikiEditor.focus();
   loadWikiEditor(function(){ if (!$('#wiki-box').hidden) fillWiki($('#wiki-text').value); });
 }
-function wikiDraft(){ return { title:$('#wiki-title').value.replace(/\s+/g, ' ').trim(), body:wikiEditor ? wikiEditor.getText() : $('#wiki-text').value }; }
+function wikiDraft(){ return { title:$('#wiki-title').value.replace(/\s+/g, ' ').trim(), body:wikiEditor ? wikiEditor.getText() : $('#wiki-text').value, tv:$('#wiki-tv').checked }; }
 function wikiDirty(){
-  var d = wikiDraft(), old = wikiEditing || { title:'', body:'' };
-  return d.title !== old.title || d.body !== old.body;
+  var d = wikiDraft(), old = wikiEditing || { title:'', body:'', tv:d.tv };
+  return d.title !== old.title || d.body !== old.body || d.tv !== old.tv;
 }
 function showWikiDirty(){ $('#wiki-submit').setAttribute('data-dirty', String(wikiDirty())); }
 function growWikiTitle(){ var t = $('#wiki-title'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 $('#wiki-title').addEventListener('input', function(){
   if (/\n/.test(this.value)) this.value = this.value.replace(/\s*\n\s*/g, ' ');
+  // 新しいページの見出しに「口座」と書いたら、先にテレビに出さないほうにしておく（自分で切り替えたあとは変えない）
+  if (!wikiTvSet) $('#wiki-tv').checked = !/口座/.test(this.value);
   growWikiTitle(); showWikiDirty();
 });
+var wikiTvSet = false;
+$('#wiki-tv').addEventListener('change', function(){ wikiTvSet = true; showWikiDirty(); });
 $('#wiki-text').addEventListener('input', showWikiDirty);
 // iPhone はキーボードが出ると画面ごと上へずれるので、編集画面をいま見えている範囲に合わせる
 function fitWiki(){
@@ -3693,9 +3707,9 @@ $('#wiki-form').addEventListener('submit', function(e){
   var after = !old && wikiMenuPage ? wikiMenuPage.title : undefined;
   wikiSaving = true; msg.textContent = '';
   submit.disabled = true; submit.textContent = '保存中…';
-  sendWikiPhotos(text).then(function(r){ return r.err ? r : postWiki(old ? { action:'edit', original:old, title:title, body:text } : { action:'add', title:title, body:text, after:after }, function(){
+  sendWikiPhotos(text).then(function(r){ return r.err ? r : postWiki(old ? { action:'edit', original:old, title:title, body:text, tv:draft.tv } : { action:'add', title:title, body:text, tv:draft.tv, after:after }, function(){
     if (wiki.pages.some(function(p){ return p.title === title && !(old && p.line === old.line); })) return WIKI_ERR.wiki_duplicate;
-    var page = { title:title, body:text.replace(/\s+$/, ''), line:old ? old.line : Date.now() };
+    var page = { title:title, body:text.replace(/\s+$/, ''), tv:draft.tv, line:old ? old.line : Date.now() };
     if (old) return { pages:wiki.pages.map(function(p){ return p.line === old.line ? page : p; }) };
     var pages = wiki.pages.slice(), at = wikiAtTitle(after);
     pages.splice(at < 0 ? pages.length : at + 1, 0, page);
@@ -3713,7 +3727,7 @@ $('#wiki-form').addEventListener('submit', function(e){
     if (r.code === 'conflict' && old){
       // ほかの端末で変わっていた。いまのページ（同じ見出し）を元にして、もう一度押せば上書きできるようにする
       var now = wiki && wiki.pages.filter(function(p){ return p.title === old.title; })[0];
-      if (now) wikiEditing = { line:now.line, title:now.title, body:now.body };
+      if (now) wikiEditing = { line:now.line, title:now.title, body:now.body, tv:now.tv !== false };
       msg.textContent = now ? 'ほかの端末で書き換えられていました。もう一度保存すると、この内容で上書きします' : 'このページは、ほかの端末で消されたか見出しが変わっています';
       return;
     }
@@ -4265,6 +4279,26 @@ setView(viewFromHash() || lsGet(VKEY), false);
 if (isAquos && !isDemo) setInterval(checkRevision, 5000);
 // テレビで Wiki を開いたままのときも、ほかの端末で書いた内容に追いつく
 if (isAquos) setInterval(function(){ if (view === 'wiki' && !document.hidden) loadWiki(true); }, 5 * MIN);
+// テレビは開いたままなので、ボードの新しい版が出たら自分で読み直す。5分ごとに見て、
+// 続けて2回同じ新しい版で（反映の途中を避ける）、1分以上リモコンが押されていないときだけ
+if (isAquos){
+  var pageNow = null, pageNew = null, lastPress = 0;
+  document.addEventListener('keydown', function(){ lastPress = Date.now(); }, true);
+  var checkPage = function(){
+    if (document.hidden) return;
+    fetch(location.pathname, { credentials:'same-origin', cache:'no-store', redirect:'manual' })
+      .then(function(res){ return res.ok ? res.text() : null; })
+      .then(function(text){
+        if (!text || text.indexOf('id="v-wiki"') < 0) return; // ログイン画面やエラーの画面
+        if (pageNow === null) pageNow = text;
+        if (text === pageNow){ pageNew = null; return; }
+        if (text === pageNew && Date.now() - lastPress > MIN) location.reload();
+        pageNew = text;
+      }).catch(function(){ /* 次の回に */ });
+  };
+  checkPage();
+  setInterval(checkPage, 5 * MIN);
+}
 poll();
 })();
 </script>

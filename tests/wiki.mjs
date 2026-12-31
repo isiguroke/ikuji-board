@@ -141,15 +141,38 @@ test('画像は wiki.md と同じ場所の wiki-images/ に置いて読む。お
   assert.equal(calls.length, 0);
 });
 
-test('見出しに「口座」が入ったページは、テレビには送らない', async (t) => {
+test('「テレビに出さない」ページは、テレビには送らない', async (t) => {
   const real = globalThis.fetch, { token, keys } = await access('team2.test');
   t.after(() => { globalThis.fetch = real; });
   // 鍵は1時間覚えられるので、前のテストと別のチーム名にする
   const team = 'team2.test', env = { ACCESS_TEAM_DOMAIN:team, ACCESS_AUD:'aud', TASKS_GITHUB_REPO:'a/b' };
-  globalThis.fetch = async (url) => String(url).startsWith('https://' + team) ? Response.json({ keys }) : new Response('## Wi-Fi\nx\n\n## 口座情報\n普通 123\n\n## 宅配ボックス\ny\n');
+  globalThis.fetch = async (url) => String(url).startsWith('https://' + team) ? Response.json({ keys }) : new Response('## Wi-Fi\nx\n\n## 口座情報\n<!-- テレビに出さない -->\n普通 123\n\n## 宅配ボックス\ny\n');
   const get = async (ua) => (await onRequestGet({ env, request:new Request('https://x.test/api/wiki', { headers:{ 'user-agent':ua, 'Cf-Access-Jwt-Assertion':token } }) })).text();
   const tv = await get('AquosFamilyBoard/1');
   assert.deepEqual(JSON.parse(tv).wiki.pages.map(p => p.title), ['Wi-Fi', '宅配ボックス']);
   assert.equal(tv.includes('123'), false);
   assert.equal(JSON.parse(await get('iPhone')).wiki.pages.length, 3);
+});
+
+test('「テレビに出さない」は見出しの下の1行に書き、中身には混ぜない', () => {
+  const lines = FILE.slice(), pages = () => parseWiki(lines.join('\n')).pages;
+  const wifi = pages()[0];
+  assert.ok(run(lines, { action:'edit', original:wifi, title:wifi.title, body:wifi.body, tv:false }).message);
+  assert.deepEqual(lines.slice(2, 5), ['## Wi-Fi', '<!-- テレビに出さない -->', 'SSID: home']);
+  const off = pages()[0];
+  assert.deepEqual([off.tv, off.body, pages()[1].tv], [false, wifi.body, true]);
+  // tv を知らない古い画面からの編集で、テレビに出るようになってしまわない
+  assert.equal(run(lines, { action:'edit', original:{ line:off.line, title:off.title, body:off.body }, title:off.title, body:'x' }).error.code, 'conflict');
+  assert.equal(run(lines, { action:'edit', original:off, title:off.title, body:off.body, tv:false }).unchanged, true);
+  // 並べ替え・削除して戻しても、そのまま
+  run(lines, { action:'order', titles:['宅配ボックス', 'Wi-Fi'] });
+  assert.equal(pages()[1].tv, false);
+  const kept = lines.slice();
+  run(lines, { action:'delete', originals:[pages()[1]] });
+  assert.ok(run(lines, { action:'restore', title:off.title, body:off.body, tv:false }).message);
+  assert.deepEqual(lines, kept);
+  run(lines, { action:'edit', original:pages()[1], title:off.title, body:off.body, tv:true });
+  assert.equal(lines.join('\n').includes('テレビに出さない'), false);
+  run(lines, { action:'add', title:'空', body:'', tv:false });
+  assert.deepEqual([pages()[2].tv, pages()[2].body], [false, '']);
 });
