@@ -248,10 +248,10 @@ header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; g
   #v-dash.aquos :is(.p-tasks-later,.p-home-shop,.p-done,.tv-empty) { display:none }
   #v-dash.aquos:has(.p-agenda.tv-empty) { grid-template-areas:"tasks tasks" "weather weather" }
   #v-dash.aquos:has(.p-tasks.tv-empty) { grid-template-areas:"agenda agenda" "weather weather" }
-  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) { grid-template-areas:"weather weather"; grid-template-rows:max-content }
-  /* 天気だけのときは見出しを出さない（読み上げ用の名前は残る） */
+  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) { grid-template-areas:"weather weather"; grid-template-rows:max-content; align-content:end }
+  /* 天気だけのときは画面のいちばん下に、カードにせず見出しも出さない（読み上げ用の名前は残る） */
   #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) .p-weather:not(.folded) .p-title { display:none }
-  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) .p-weather:not(.folded) { min-height:0 }
+  #v-dash.aquos:has(.p-agenda.tv-empty):has(.p-tasks.tv-empty) .p-weather:not(.folded) { min-height:0; background:none; border-color:transparent; border-radius:0; padding-block:0 }
   #v-dash.aquos .p-tasks { grid-area:tasks }
   #v-dash.aquos :is(.p-agenda,.p-tasks):not(.folded) {
     min-height:calc(100cqh - 11.5em - var(--row-gap));
