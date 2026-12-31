@@ -2550,6 +2550,7 @@ function saveCareEditor(c){
       return res.json().then(function(j){
         if (j[c.kind]){ c.data = j[c.kind]; lastWrite = Date.now(); }
         var code = j.error && j.error.code;
+        if (res.ok && j.ok) pollSoon(); // 編集で📅を直したら、やったことの時刻も読み直す
         finish(res.ok && j.ok ? '' : errors[code] || TASK_WRITE_ERR[code] || ERR[code] || '保存できませんでした');
       });
     }, function(){ finish('通信できませんでした。もう一度お試しください'); })

@@ -46,10 +46,11 @@ export async function onRequestGet({ request, env }) {
   const fresh = query.has('changed');
   const tz = validTz(env.TIME_ZONE) ? env.TIME_ZONE : 'Asia/Tokyo';
   const pmeta = {}; // ぴよログを取りに行った時刻（at）が入る。画面の更新ボタンが、次に取りに行ける時刻を知るのに使う
-  const [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily, history] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env, fresh), getPlants(env, fresh), getCats(env, fresh), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz)), getHistory(env, fresh)]);
+  let [piyolog, calendar, tasks, plants, cats, food, weather, gitBirthday, daily, history] = await Promise.all([getPiyolog(env, pmeta), getCalendar(env, tz), getTasks(env, fresh), getPlants(env, fresh), getCats(env, fresh), getFood(env), getWeather(env, tz), getBirthday(env), getDaily(env, todayIn(tz)), getHistory(env, fresh)]);
   // やったことのタスクに、tasks.md の済みの行の担当を付ける（コミットのメッセージには担当がないため）
   const whoOf = (tasks && tasks.doneWho) || {};
   if (Array.isArray(history)) history.forEach((it) => { if (it.kind === 'task' && whoOf[it.text]) it.who = whoOf[it.text]; });
+  history = editedTimes(history, { plant: plants, cat: cats }, tz);
   const birthday = gitBirthday || (/^\d{4}-\d{2}-\d{2}$/.test(env.BIRTHDAY || '') ? env.BIRTHDAY : null);
   return json({ piyolog, piyolog_at: pmeta.at ? new Date(pmeta.at).toISOString() : null, calendar, tasks, plants, cats, food, weather, birthday, daily, history, generated_at: new Date().toISOString() }, 200);
 }
@@ -329,8 +330,8 @@ function getFood(env) { return getGithubFile(foodConfig(env), 'food', parseFood)
 const HISTORY_TTL = 60 * 1000;
 const HISTORY_RULES = {
   task: { done: /^タスク: (.+?) を完了(?:、.+ も完了)?（ボードから）$/, undo: /^タスク: (.+?) を未完了に戻す（ボードから）$/ },
-  plant: { done: /^植物: (.+)に水やり$/, undo: /^植物: (.+)に水やり を取り消し$/ },
-  cat: { done: /^猫: (.+)$/, undo: /^猫: (.+) を取り消し$/, skip: / を(?:追加|編集|取り消し)$/ },
+  plant: { done: /^植物: (.+)に水やり$/, undo: /^植物: (.+)に水やり を取り消し$/, edit: /^植物: (.+) を編集$/ },
+  cat: { done: /^猫: (.+)$/, undo: /^猫: (.+) を取り消し$/, edit: /^猫: (.+) を編集$/, skip: / を(?:追加|編集|取り消し)$/ },
 };
 function historyStore(cfg) { return sharedStore('history', cfg.url.replace(/\/contents\/.*$/, '') + '#' + (cfg.branch || '')); }
 // ボードから書き込んだら、次に読むときに作り直す（共有の置き場所の時刻を 0 にする）
@@ -379,20 +380,51 @@ export async function getHistory(env, fresh = false) {
       } catch (e) { return []; }
     }));
     const all = [].concat(...lists).filter((c) => c.sha && c.at).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-    const undone = {}, items = [];
+    // edited: 済みにしたあと、同じものを編集した（📅を直したかもしれない）。いちばん新しい済みにだけ付ける
+    const undone = {}, edits = {}, seen = {}, items = [];
     for (const c of all) {
       const rule = HISTORY_RULES[c.kind];
       const u = rule.undo.exec(c.message);
       if (u) { const k = c.kind + '\t' + u[1]; undone[k] = (undone[k] || 0) + 1; continue; }
+      const e = rule.edit && rule.edit.exec(c.message);
+      if (e) { edits[c.kind + '\t' + e[1]] = true; continue; }
       if (rule.skip && rule.skip.test(c.message)) continue;
       const d = rule.done.exec(c.message);
       if (!d) continue;
       const k = c.kind + '\t' + d[1];
       if (undone[k]) { undone[k]--; continue; }
-      items.push({ kind: c.kind, text: d[1], at: c.at, sha: c.sha });
+      const it = { kind: c.kind, text: d[1], at: c.at, sha: c.sha };
+      if (edits[k] && !seen[k]) it.edited = true;
+      seen[k] = true;
+      items.push(it);
     }
     return items;
   });
+}
+// 済みにしたあとで編集したものは、いまの📅の日時をやったことの時刻にする（編集で直した時刻を出す）。
+// 📅に時刻がなければ（植物）、日付だけ置き換えて時刻は済みにしたときのまま。同じ名前が2つ以上あれば分からないので変えない
+export function editedTimes(history, lists, tz) {
+  if (!Array.isArray(history)) return history;
+  let moved = false;
+  history = history.map(({ edited, ...it }) => {
+    if (edited) moved = retime(it) || moved;
+    return it;
+  });
+  if (moved) history.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  return history;
+  function retime(it) {
+    const items = (lists[it.kind] && lists[it.kind].items) || [];
+    const same = items.filter((p) => p.name === it.text);
+    if (same.length !== 1 || !same[0].last) return false;
+    const [y, mo, d] = same[0].last.split('-').map(Number);
+    const was = new Date(wallClock(Date.parse(it.at), tz));
+    const [h, mi] = same[0].time ? same[0].time.split(':').map(Number) : [was.getUTCHours(), was.getUTCMinutes()];
+    const s = same[0].time ? 0 : was.getUTCSeconds();
+    const at = new Date(zoned({ y, mo: mo - 1, d, h, mi, s }, tz)).toISOString();
+    if (at === it.at) return false;
+    it.at = at;
+    return true;
+  }
 }
 async function getGithubFile(cfg, key, parse, fresh = false) {
   if (!cfg || cfg.error) return cfg;
