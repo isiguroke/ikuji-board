@@ -66,6 +66,9 @@ body { line-break:strict; font-kerning:normal }
 <script>
 var isAquos = navigator.userAgent.indexOf("AquosFamilyBoard/") >= 0;
 if (isAquos) {
+  // 開いた直後に、読み込み中の枠やテレビで出さないカードが一瞬見えないよう、最初の描画まで「きょう」の中身を隠す
+  document.documentElement.classList.add("tv-wait");
+  setTimeout(function(){ document.documentElement.classList.remove("tv-wait"); }, 15000);
   // テレビはスクリーンセーバーでもアプリでも常にダーク。
   document.getElementById("dark-theme").media = "all";
   document.querySelector("meta[name=\"color-scheme\"]").content = "dark";
@@ -73,6 +76,7 @@ if (isAquos) {
 }
 </script>
 <style>
+html.tv-wait #v-dash { visibility:hidden }
 /* 見出しの行: 時計（左）・タブ（まんなか）・日付（右） */
 header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1em; font-size:var(--fs); color:var(--muted) }
 .clock { margin-left:calc(var(--inset) - .06em) } /* 数字の字の左の空き（.06em）の分だけ戻して、字の端をカードの中の字にそろえる */
@@ -3160,6 +3164,7 @@ function render(){
   renderTasks(now, v); renderDay(now); renderWeather(now); renderDone(now);
   renderPlants(now);
   renderTabBadges(now, kidBadge);
+  document.documentElement.classList.remove('tv-wait');
 }
 
 // 「いまやる」の知らせ: こども・ねこ・植物のタブの名前の右に、いまやることの件数を小さな札で出す（タスクには入れない）。
